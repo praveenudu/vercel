@@ -59,6 +59,9 @@ export const properties = sqliteTable("properties", {
   type: text("type").notNull().default("single_family"),
   purchasePrice: integer("purchase_price").notNull().default(0),
   currentValue: integer("current_value").notNull().default(0),
+  /** Depreciation inputs: land is not depreciable; building is depreciated straight-line over 27.5 years from the placed-in-service date. */
+  landPct: integer("land_pct").notNull().default(20),
+  placedInService: text("placed_in_service").notNull().default(""), // YYYY-MM-DD
   createdAt: createdAt(),
 });
 
@@ -294,5 +297,30 @@ export const emailLog = sqliteTable("email_log", {
   status: text("status").notNull(), // sent | failed | skipped
   providerId: text("provider_id"),
   error: text("error"),
+  createdAt: createdAt(),
+});
+
+/** AI document intake — what Claude read from an uploaded document, awaiting the owner's review. */
+export const extractions = sqliteTable("extractions", {
+  id: id(),
+  landlordId: text("landlord_id").notNull(),
+  documentId: integer("document_id").notNull(),
+  docType: text("doc_type").notNull().default("other"),
+  status: text("status").notNull().default("pending"), // pending | applied | dismissed | failed
+  dataJson: text("data_json").notNull().default("{}"),
+  error: text("error"),
+  createdAt: createdAt(),
+});
+
+/** Per-year taxpayer info that lives outside the rental books (W-2s, filing status). */
+export const taxProfiles = sqliteTable("tax_profiles", {
+  id: id(),
+  landlordId: text("landlord_id").notNull(),
+  taxYear: integer("tax_year").notNull(),
+  filingStatus: text("filing_status").notNull().default(""), // single | mfj | mfs | hoh
+  w2Json: text("w2_json").notNull().default("[]"),
+  /** Checklist items the owner marked "not applicable" (e.g. "12:mortgage" = property 12 has no mortgage). */
+  naJson: text("na_json").notNull().default("[]"),
+  notes: text("notes").notNull().default(""),
   createdAt: createdAt(),
 });

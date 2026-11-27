@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard, Users, Building2, Megaphone, Wrench, HandCoins, Landmark, ReceiptText, HardHat, Search, FileSignature,
-  FolderOpen, BarChart3, CreditCard, Home, FileText, ClipboardList,
+  FolderOpen, BarChart3, CreditCard, Home, FileText, ClipboardList, Sparkles, Calculator,
 } from "lucide-react";
 
 export type NavItem = { href: string; label: string; icon: LucideIcon };
@@ -13,7 +13,7 @@ export const NAV: Record<string, NavGroup[]> = {
     { label: "Properties", items: [ { href: "/properties", label: "Properties", icon: Building2 }, { href: "/listings", label: "Listings", icon: Megaphone }, { href: "/maintenance", label: "Maintenance", icon: Wrench }, { href: "/vendors", label: "Vendors", icon: HardHat } ] },
     { label: "Transactions", items: [ { href: "/rent", label: "Rent Collection", icon: HandCoins }, { href: "/cash", label: "Cash Management", icon: Landmark }, { href: "/invoices", label: "Invoices", icon: ReceiptText } ] },
     { label: "Tenants", items: [ { href: "/screening", label: "Screening", icon: Search }, { href: "/leases", label: "Leases", icon: FileSignature } ] },
-    { label: "Resources", items: [ { href: "/documents", label: "Documents", icon: FolderOpen }, { href: "/reports", label: "Reports", icon: BarChart3 } ] },
+    { label: "Resources", items: [ { href: "/import", label: "Smart Import", icon: Sparkles }, { href: "/documents", label: "Documents", icon: FolderOpen }, { href: "/reports", label: "Reports", icon: BarChart3 }, { href: "/tax", label: "Tax Prep", icon: Calculator } ] },
     { items: [ { href: "/billing", label: "Plans & Billing", icon: CreditCard } ] },
   ],
   tenant: [
@@ -24,6 +24,6 @@ export const NAV: Record<string, NavGroup[]> = {
   ],
   cpa: [
     { items: [ { href: "/cpa", label: "Overview", icon: LayoutDashboard } ] },
-    { label: "Books", items: [ { href: "/cpa/reports", label: "Reports", icon: BarChart3 }, { href: "/cpa/transactions", label: "Transactions", icon: Landmark }, { href: "/cpa/documents", label: "Tax Documents", icon: FileText } ] },
+    { label: "Books", items: [ { href: "/cpa/reports", label: "Reports", icon: BarChart3 }, { href: "/cpa/tax", label: "Tax Package", icon: Calculator }, { href: "/cpa/transactions", label: "Transactions", icon: Landmark }, { href: "/cpa/documents", label: "Tax Documents", icon: FileText } ] },
   ],
 };

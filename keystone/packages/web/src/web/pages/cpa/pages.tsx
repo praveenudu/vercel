@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
-import { LayoutDashboard, BarChart3, Landmark, FileText, ArrowRight, FolderOpen } from "lucide-react";
+import { LayoutDashboard, BarChart3, Landmark, FileText, ArrowRight, FolderOpen, Calculator } from "lucide-react";
 import { PageHeader, Card, Loading, StatBox, Select, Table } from "../../components/ui/kit";
 import { PortfolioSelect } from "../../components/portfolio-select";
 import { useMeData, usePortfolio } from "../../components/session";
@@ -9,6 +9,7 @@ import { useDocuments } from "../../queries/documents";
 import { ReportsView } from "../landlord/reports";
 import { TransactionsView } from "../landlord/cash";
 import { DocumentsView } from "../landlord/documents";
+import { TaxView } from "../landlord/tax";
 import { money, fmtDate } from "../../lib/format";
 import { SCHEDULE_E_EXPENSES, categoryLabel } from "../../../shared/plans";
 
@@ -155,6 +156,19 @@ export function CpaDocuments() {
     <div>
       <PageHeader icon={<FolderOpen />} title="Tax Documents" subtitle={`Documents ${me.ownerName} has shared with you. Upload workpapers or returns back to the client.`} />
       <DocumentsView viewer="cpa" />
+    </div>
+  );
+}
+
+export function CpaTax() {
+  const me = useMeData();
+  const [year, setYear] = useState(new Date().getMonth() < 8 ? new Date().getFullYear() - 1 : new Date().getFullYear());
+  return (
+    <div>
+      <PageHeader icon={<Calculator />} title="Tax Package" subtitle={`Schedule E figures, depreciation and open items for ${me.ownerName}.`}>
+        <Select className="h-12 w-44 text-[16px] text-ink" value={year} onChange={(e) => setYear(Number(e.target.value))}>{YEARS.map((y) => <option key={y} value={y}>Tax year {y}</option>)}</Select>
+      </PageHeader>
+      <TaxView year={year} readOnly />
     </div>
   );
 }

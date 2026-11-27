@@ -24,12 +24,15 @@ import { ScreeningPage, ApplicationDetailPage } from "./pages/landlord/screening
 import { LeasesPage, NewLeasePage, LeaseDetailPage, LeasePrintPage } from "./pages/landlord/leases";
 import DocumentsPage from "./pages/landlord/documents";
 import ReportsPage from "./pages/landlord/reports";
+import ImportPage from "./pages/landlord/import";
+import TaxPage from "./pages/landlord/tax";
+import { TaxPackagePrintPage } from "./pages/landlord/tax-print";
 import BillingPage from "./pages/landlord/billing";
 
 import TenantHome from "./pages/tenant/home";
 import { TenantPayments, TenantMaintenance, TenantDocuments } from "./pages/tenant/pages";
 import { VendorWorkOrders, VendorInvoices } from "./pages/vendor/pages";
-import { CpaOverview, CpaReports, CpaTransactions, CpaDocuments } from "./pages/cpa/pages";
+import { CpaOverview, CpaReports, CpaTransactions, CpaDocuments, CpaTax } from "./pages/cpa/pages";
 
 /** Renders children only for the given role; everyone else is sent to their own home. */
 function RoleGate({ role, children }: { role: Role; children: ReactNode }) {
@@ -57,6 +60,8 @@ const routes: [Role, string, ComponentType][] = [
   ["landlord", "/leases/:id", LeaseDetailPage],
   ["landlord", "/documents", DocumentsPage],
   ["landlord", "/reports", ReportsPage],
+  ["landlord", "/import", ImportPage],
+  ["landlord", "/tax", TaxPage],
   ["landlord", "/billing", BillingPage],
   ["tenant", "/tenant", TenantHome],
   ["tenant", "/tenant/payments", TenantPayments],
@@ -67,6 +72,7 @@ const routes: [Role, string, ComponentType][] = [
   ["cpa", "/cpa", CpaOverview],
   ["cpa", "/cpa/reports", CpaReports],
   ["cpa", "/cpa/transactions", CpaTransactions],
+  ["cpa", "/cpa/tax", CpaTax],
   ["cpa", "/cpa/documents", CpaDocuments],
 ];
 
@@ -105,6 +111,11 @@ function App() {
         <Route path="/sign-in" component={SignIn} />
         <Route path="/invite/:code" component={Invite} />
         <Route path="/apply/:unitId" component={Apply} />
+        <Route path="/tax/:year/print">
+          <RequireAuth roles={["landlord", "cpa"]}>
+            <TaxPackagePrintPage />
+          </RequireAuth>
+        </Route>
         <Route path="/leases/:id/print">
           <RequireAuth roles={["landlord", "tenant"]}>
             <LeasePrintPage />

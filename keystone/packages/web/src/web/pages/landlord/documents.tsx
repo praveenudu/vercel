@@ -6,7 +6,7 @@ import { uploadFile, openDocument } from "../../lib/upload";
 import { fmtDate, errMsg } from "../../lib/format";
 import { cn } from "../../lib/utils";
 
-const DOC_CATEGORIES: [string, string][] = [["tax_1098", "Form 1098 (mortgage interest)"], ["property_tax", "Property tax bill"], ["insurance", "Insurance policy"], ["receipt", "Receipt / invoice"], ["w9", "W-9"], ["closing", "Closing statement"], ["lease", "Lease"], ["tax_return", "Tax return / CPA workpaper"], ["other", "Other"]];
+const DOC_CATEGORIES: [string, string][] = [["tax_1098", "Form 1098 (mortgage interest)"], ["property_tax", "Property tax bill"], ["insurance", "Insurance policy"], ["receipt", "Receipt / invoice"], ["w9", "W-9"], ["closing", "Closing statement"], ["lease", "Lease"], ["pm_statement", "Property manager statement"], ["w2", "W-2 (wages)"], ["tax_return", "Tax return / CPA workpaper"], ["other", "Other"]];
 const docLabel = (c: string) => DOC_CATEGORIES.find((d) => d[0] === c)?.[1] ?? c;
 const docIcon = (c: string) => (c === "lease" ? FileSignature : c === "receipt" ? Receipt : c === "property_tax" || c === "tax_1098" ? Landmark : c === "insurance" ? ShieldCheck : c === "tax_return" ? Calculator : FileText);
 
