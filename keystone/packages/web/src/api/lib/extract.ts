@@ -25,6 +25,12 @@ Call record_document exactly once. Rules:
   * closing_statement: a purchase settlement statement → fill "property" (address, purchase price, closing date, land value only if the document allocates it). Do not create transactions for the purchase price. Loan-related costs and prepaid items can be listed as transactions only if clearly itemized.
   * lease: fill "lease" (tenant, term, monthly rent, deposit, property address). No transactions.
   * w2: fill "w2" from boxes 1, 2, 3, 4, 5, 6 and 17 and the employer name. No transactions.
+  * bank_statement: a bank or credit-card statement (PDF or CSV export). Build a profit-and-loss feed from it:
+      - Money in from tenants or a property manager → income (rents; late_fees if labelled; other_income for anything else rental-related). Money out for rental costs → expense using the right Schedule E category. One transaction per line, using the posting date. Put the counterparty in payee and the statement memo in description.
+      - SKIP (do not output) anything that is not income or expense: transfers between the owner's own accounts, credit-card payments, owner contributions/draws/distributions, loan principal, security-deposit refunds, ATM cash, and personal spending unrelated to the rentals. Mortgage payments are mostly principal, so SKIP them and add a warning telling the owner to take mortgage interest from Form 1098. Count what you skipped in a warning, e.g. "Skipped 6 transfers and 2 mortgage payments".
+      - Set accountLabel to the bank and last 4 digits (e.g. "Chase Business ****1234").
+      - If the properties list is provided, set propertyId on each transaction ONLY when the memo/payee clearly points to one property (address, unit, or a known property name); otherwise omit it (the owner will assign it). Never guess.
+      - If the statement is too long to finish, stop at a month boundary and add a warning saying which dates are covered.
   * other: summarize it; create transactions only if there are obvious, clearly-labelled amounts.
 - taxYear is the tax year the document belongs to (not the upload date).
 - propertyHint is the property address or name exactly as printed (empty if none).
@@ -40,6 +46,7 @@ const TOOL = {
       docType: { type: "string", enum: DOC_IDS },
       taxYear: { type: ["integer", "null"] },
       propertyHint: { type: "string" },
+      accountLabel: { type: "string" },
       summary: { type: "string" },
       transactions: {
         type: "array",
@@ -52,6 +59,7 @@ const TOOL = {
             category: { type: "string", enum: [...EXPENSE_IDS, ...INCOME_IDS] },
             payee: { type: "string" },
             description: { type: "string" },
+            propertyId: { type: ["integer", "null"] },
           },
           required: ["date", "amount", "type", "category", "payee", "description"],
         },
@@ -107,7 +115,7 @@ const isoDate = (v: unknown) => {
 };
 
 /** Turns the model's tool input into a safe, fully-populated Extraction (the model output is untrusted). */
-export function normalizeExtraction(raw: unknown): Extraction {
+export function normalizeExtraction(raw: unknown, validPropertyIds: number[] = []): Extraction {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, any>;
   const docType = (DOC_IDS.includes(r.docType) ? r.docType : "other") as DocTypeId;
   const warnings: string[] = Array.isArray(r.warnings) ? r.warnings.map(str).filter(Boolean) : [];
@@ -120,7 +128,9 @@ export function normalizeExtraction(raw: unknown): Extraction {
     const category = ids.includes(t?.category) ? t.category : type === "income" ? "other_income" : "other";
     const date = isoDate(t?.date);
     if (!date) warnings.push(`A ${type} of $${amount.toFixed(2)} (${str(t?.payee) || str(t?.description) || "no description"}) had no readable date — set one before saving.`);
-    transactions.push({ date, amount: Math.round(amount * 100) / 100, type, category, payee: str(t?.payee), description: str(t?.description), include: true });
+    const row: ExtractedTx = { date, amount: Math.round(amount * 100) / 100, type, category, payee: str(t?.payee), description: str(t?.description), include: true };
+    if (Number.isInteger(t?.propertyId) && validPropertyIds.includes(t.propertyId)) row.propertyId = t.propertyId;
+    transactions.push(row);
   }
   const year = Number.isInteger(r.taxYear) && r.taxYear > 1990 && r.taxYear < 2100 ? (r.taxYear as number) : null;
   const l = r.lease && typeof r.lease === "object" ? r.lease : null;
@@ -130,6 +140,7 @@ export function normalizeExtraction(raw: unknown): Extraction {
     docType,
     taxYear: year,
     propertyHint: str(r.propertyHint),
+    accountLabel: str(r.accountLabel),
     summary: str(r.summary),
     transactions,
     lease: l ? { tenantName: str(l.tenantName), tenantEmail: str(l.tenantEmail), startDate: isoDate(l.startDate), endDate: isoDate(l.endDate), rent: num(l.rent), deposit: num(l.deposit), address: str(l.address) } : null,
@@ -154,7 +165,7 @@ export function aiConfigured() {
 }
 
 /** Sends the document to Claude and returns a normalized Extraction. */
-export async function extractDocument(bytes: Uint8Array, contentType: string, filename: string, hints: { properties: string[] }): Promise<Extraction> {
+export async function extractDocument(bytes: Uint8Array, contentType: string, filename: string, hints: { properties: { id: number; label: string }[] }): Promise<Extraction> {
   if (!aiConfigured()) throw new Error("AI import isn't configured yet — set ANTHROPIC_API_KEY (or AI_GATEWAY_API_KEY + AI_GATEWAY_BASE_URL) on the server.");
   if (bytes.byteLength > MAX_BYTES) throw new Error("File is larger than 20 MB — split it or compress it first.");
   const base = (process.env.ANTHROPIC_API_KEY ? "https://api.anthropic.com" : process.env.AI_GATEWAY_BASE_URL || "https://api.anthropic.com").replace(/\/+$/, "");
@@ -165,7 +176,7 @@ export async function extractDocument(bytes: Uint8Array, contentType: string, fi
     headers: { "content-type": "application/json", "x-api-key": key, authorization: `Bearer ${key}`, "anthropic-version": "2023-06-01" },
     body: JSON.stringify({
       model: process.env.INTAKE_MODEL || "claude-sonnet-5-5",
-      max_tokens: 4096,
+      max_tokens: 16000,
       system: SYSTEM,
       tools: [TOOL],
       tool_choice: { type: "tool", name: TOOL.name },
@@ -174,7 +185,7 @@ export async function extractDocument(bytes: Uint8Array, contentType: string, fi
           role: "user",
           content: [
             block,
-            { type: "text", text: `The landlord's properties are: ${hints.properties.length ? hints.properties.join("; ") : "(none yet)"}. Filename: ${filename}. Extract this document.` },
+            { type: "text", text: `The landlord's properties are: ${hints.properties.length ? hints.properties.map((p) => `[id ${p.id}] ${p.label}`).join("; ") : "(none yet)"}. Filename: ${filename}. Extract this document.` },
           ],
         },
       ],
@@ -184,10 +195,11 @@ export async function extractDocument(bytes: Uint8Array, contentType: string, fi
     const body = await res.text().catch(() => "");
     throw new Error(`AI request failed (${res.status}). ${body.slice(0, 200)}`);
   }
-  const json = (await res.json()) as { content?: { type: string; name?: string; input?: unknown }[] };
+  const json = (await res.json()) as { stop_reason?: string; content?: { type: string; name?: string; input?: unknown }[] };
+  if (json.stop_reason === "max_tokens") throw new Error("This document is too long to read in one go. Upload it one month (or one quarter) at a time, or export a CSV.");
   const use = json.content?.find((c) => c.type === "tool_use" && c.name === TOOL.name);
   if (!use) throw new Error("The AI didn't return a result for this document. Try again, or enter it manually.");
-  return normalizeExtraction(use.input);
+  return normalizeExtraction(use.input, hints.properties.map((p) => p.id));
 }
 
 /** Best-effort match of the address printed on a document to one of the landlord's properties. */

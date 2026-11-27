@@ -9,6 +9,7 @@ export const DOC_TYPES = [
   { id: "insurance", label: "Insurance policy / premium", category: "insurance" },
   { id: "closing_statement", label: "Closing / settlement statement", category: "closing" },
   { id: "w2", label: "Form W-2 (wages)", category: "w2" },
+  { id: "bank_statement", label: "Bank statement (for P&L)", category: "bank_statement" },
   { id: "other", label: "Other", category: "other" },
 ] as const;
 
@@ -25,6 +26,8 @@ export type ExtractedTx = {
   payee: string;
   description: string;
   include: boolean;
+  /** Bank statements: which property this line belongs to. null = LLC-level (not property-specific); undefined = use the document's property. */
+  propertyId?: number | null;
 };
 
 export type ExtractedLease = {
@@ -59,6 +62,7 @@ export type Extraction = {
   docType: DocTypeId;
   taxYear: number | null;
   propertyHint: string; // address / name as printed on the document
+  accountLabel: string; // bank statements: "Chase Business ****1234"
   summary: string;
   transactions: ExtractedTx[];
   lease: ExtractedLease | null;
@@ -94,4 +98,25 @@ export function annualDepreciation(opts: { purchasePrice: number; landPct: numbe
   const recovered = firstYear + full * priorYears;
   const remaining = Math.max(0, basis - recovered);
   return Math.round(Math.min(full, remaining));
+}
+
+/**
+ * Decides which imported rows are genuinely new. Existing books are matched as a multiset: if the books already hold two
+ * identical rows, two incoming copies are duplicates; a third is new. (A plain "seen" set would wrongly drop a second
+ * legitimate identical charge on the same day, which is common on bank statements.)
+ */
+export function splitDuplicates<T>(existingSigs: string[], incoming: T[], sig: (t: T) => string) {
+  const have = new Map<string, number>();
+  for (const s of existingSigs) have.set(s, (have.get(s) ?? 0) + 1);
+  const fresh: T[] = [];
+  let skipped = 0;
+  for (const row of incoming) {
+    const k = sig(row);
+    const n = have.get(k) ?? 0;
+    if (n > 0) {
+      have.set(k, n - 1);
+      skipped++;
+    } else fresh.push(row);
+  }
+  return { fresh, skipped };
 }

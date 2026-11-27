@@ -7,7 +7,7 @@ import { landlordOnly } from "../middleware/auth";
 import { log, today } from "../lib/util";
 import { getObjectBytes } from "../lib/s3";
 import { aiConfigured, extractDocument, matchProperty } from "../lib/extract";
-import { docTypeCategory, type Extraction } from "../../shared/intake";
+import { docTypeCategory, splitDuplicates, type Extraction } from "../../shared/intake";
 
 const txInput = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Every transaction needs a date"),
@@ -17,6 +17,7 @@ const txInput = z.object({
   payee: z.string().default(""),
   description: z.string().default(""),
   include: z.boolean().default(true),
+  propertyId: z.number().nullable().optional(),
 });
 
 const w2Input = z.object({ employer: z.string(), wages: z.number(), fedWithheld: z.number(), ssWages: z.number(), ssWithheld: z.number(), medicareWages: z.number(), medicareWithheld: z.number(), stateWithheld: z.number() });
@@ -29,7 +30,7 @@ async function analyzeDocument(lid: string, doc: typeof s.documents.$inferSelect
   try {
     if (!doc.fileKey) throw new Error("This document has no file attached.");
     const { bytes, contentType } = await getObjectBytes(doc.fileKey);
-    const data = await extractDocument(bytes, doc.contentType || contentType, doc.name, { properties: props.map((p) => `${p.name} (${p.address} ${p.city} ${p.state})`.trim()) });
+    const data = await extractDocument(bytes, doc.contentType || contentType, doc.name, { properties: props.map((p) => ({ id: p.id, label: `${p.name} (${p.address} ${p.city} ${p.state})`.trim() })) });
     await db.update(s.extractions).set({ docType: data.docType, dataJson: JSON.stringify(data) }).where(eq(s.extractions.id, ex.id));
     const propertyId = matchProperty(data.propertyHint || data.lease?.address || data.property?.address || "", props);
     return { extractionId: ex.id, documentId: doc.id, name: doc.name, data, propertyId, error: null as string | null };
@@ -95,6 +96,7 @@ export const intake = {
         extractionId: z.number(),
         docType: z.string(),
         name: z.string().min(1),
+        accountLabel: z.string().default(""),
         taxYear: z.number().int().nullable(),
         propertyId: z.number().nullable(),
         sharedWithCpa: z.boolean().default(true),
@@ -121,26 +123,23 @@ export const intake = {
         if (!prop) throw new ORPCError("NOT_FOUND", { message: "Property not found" });
       }
       const chosen = input.transactions.filter((t) => t.include);
-      if (chosen.length && !prop && input.docType !== "other") throw new ORPCError("BAD_REQUEST", { message: "Pick the property these transactions belong to (Schedule E is filed per property)." });
+      const isBank = input.docType === "bank_statement";
+      // Bank statements may carry LLC-level (property-less) lines; everything else is filed per property for Schedule E.
+      const propFor = (t: (typeof chosen)[number]) => (t.propertyId !== undefined ? t.propertyId : (prop?.id ?? null));
+      if (chosen.length && !isBank && !prop && input.docType !== "other") throw new ORPCError("BAD_REQUEST", { message: "Pick the property these transactions belong to (Schedule E is filed per property)." });
+      const owned = new Set((await db.select().from(s.properties).where(eq(s.properties.landlordId, lid))).map((p) => p.id));
+      if (chosen.some((t) => propFor(t) != null && !owned.has(propFor(t)!))) throw new ORPCError("BAD_REQUEST", { message: "One of the lines points to a property that isn't yours." });
 
       const result = { transactionsAdded: 0, duplicatesSkipped: 0, w2Saved: false, propertyUpdated: false, leaseCreated: false };
 
-      // Skip anything already in the books (same property, date, amount, type, category).
       if (chosen.length) {
         const existing = await db.select().from(s.transactions).where(eq(s.transactions.landlordId, lid));
         const sig = (t: { propertyId: number | null; date: string; amount: number; type: string; category: string }) => `${t.propertyId}|${t.date}|${t.amount}|${t.type}|${t.category}`;
-        const seen = new Set(existing.map(sig));
-        const fresh: (typeof s.transactions.$inferInsert)[] = [];
-        for (const t of chosen) {
-          const row = { landlordId: lid, propertyId: prop?.id ?? null, date: t.date, amount: cents(t.amount), type: t.type, category: t.category, payee: t.payee, description: t.description || input.name, source: "import", sourceId: doc.id, account: "Operating" };
-          if (seen.has(sig(row))) result.duplicatesSkipped++;
-          else {
-            seen.add(sig(row));
-            fresh.push(row);
-          }
-        }
+        const rows = chosen.map((t) => ({ landlordId: lid, propertyId: propFor(t), date: t.date, amount: cents(t.amount), type: t.type, category: t.category, payee: t.payee, description: t.description || input.name, source: "import", sourceId: doc.id, account: input.accountLabel.trim() || "Operating" }));
+        const { fresh, skipped } = splitDuplicates(existing.map(sig), rows, sig);
         if (fresh.length) await db.insert(s.transactions).values(fresh);
         result.transactionsAdded = fresh.length;
+        result.duplicatesSkipped = skipped;
       }
 
       if (input.w2) {

@@ -11,7 +11,7 @@ import { INCOME_CATEGORIES, SCHEDULE_E_EXPENSES } from "../../../shared/plans";
 import { DOC_TYPES, emptyW2, type DocTypeId, type Extraction, type ExtractedTx } from "../../../shared/intake";
 
 const YEARS = Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - i);
-const blankExtraction = (): Extraction => ({ docType: "invoice", taxYear: new Date().getFullYear() - 1, propertyHint: "", summary: "", transactions: [], lease: null, w2: null, property: null, warnings: [] });
+const blankExtraction = (): Extraction => ({ docType: "invoice", taxYear: new Date().getFullYear() - 1, propertyHint: "", accountLabel: "", summary: "", transactions: [], lease: null, w2: null, property: null, warnings: [] });
 
 type Props = ReturnType<typeof useProperties>["data"];
 
@@ -44,7 +44,7 @@ export default function ImportPage() {
   const items = queue.data ?? [];
   return (
     <div>
-      <PageHeader icon={<Sparkles />} title="Smart Import" subtitle="Drop in leases, invoices, property-manager statements, 1098s, closing statements and W-2s. Claude reads them and fills in the details — you review before anything is saved." />
+      <PageHeader icon={<Sparkles />} title="Smart Import" subtitle="Drop in bank statements, leases, invoices, property-manager statements, 1098s, closing statements and W-2s. Claude reads them and fills in the details — you review before anything is saved." />
 
       {status.data && !status.data.aiConfigured && (
         <div className="mb-5 flex gap-3 rounded-lg border border-warn/30 bg-warn-tint p-4 text-sm text-warn">
@@ -119,6 +119,7 @@ function ReviewCard({ item, properties, onDone }: { item: Item; properties: Prop
   const [shared, setShared] = useState(true);
   const [lease, setLease] = useState({ create: false, unitId: "", trackFromThisMonth: true });
   const [applyProp, setApplyProp] = useState(true);
+  const [account, setAccount] = useState(item.data?.accountLabel ?? "");
 
   if (!ex) {
     return (
@@ -140,13 +141,15 @@ function ReviewCard({ item, properties, onDone }: { item: Item; properties: Prop
   const prop = (properties ?? []).find((p) => String(p.id) === propertyId);
   const set = (patch: Partial<Extraction>) => setEx((x) => (x ? { ...x, ...patch } : x));
   const setTx = (i: number, patch: Partial<ExtractedTx>) => set({ transactions: ex.transactions.map((t, j) => (j === i ? { ...t, ...patch } : t)) });
+  const isBank = ex.docType === "bank_statement";
   const chosen = ex.transactions.filter((t) => t.include);
+  const unassigned = isBank ? chosen.filter((t) => t.propertyId == null).length : 0;
   const inc = chosen.filter((t) => t.type === "income").reduce((a, t) => a + t.amount, 0);
   const exp = chosen.filter((t) => t.type === "expense").reduce((a, t) => a + t.amount, 0);
 
   const save = async () => {
     setErr(null);
-    if (chosen.length && !propertyId) return setErr("Pick the property these transactions belong to — Schedule E is filed per property.");
+    if (chosen.length && !propertyId && !isBank) return setErr("Pick the property these transactions belong to — Schedule E is filed per property.");
     if (chosen.some((t) => !/^\d{4}-\d{2}-\d{2}$/.test(t.date))) return setErr("Every transaction you're adding needs a date.");
     if (lease.create && ex.lease && !propertyId) return setErr("Pick a property to create the lease under.");
     try {
@@ -154,10 +157,11 @@ function ReviewCard({ item, properties, onDone }: { item: Item; properties: Prop
         extractionId: item.extractionId,
         docType: ex.docType,
         name: name.trim() || item.name,
+        accountLabel: account,
         taxYear: ex.taxYear,
-        propertyId: propertyId ? Number(propertyId) : null,
+        propertyId: isBank ? null : propertyId ? Number(propertyId) : null,
         sharedWithCpa: shared,
-        transactions: ex.transactions.map((t) => ({ ...t })),
+        transactions: ex.transactions.map((t) => (isBank ? { ...t, propertyId: t.propertyId ?? null } : { ...t })),
         w2: ex.w2 ?? null,
         property: applyProp && ex.property && propertyId ? { purchasePrice: ex.property.purchasePrice, closingDate: ex.property.closingDate, landValue: ex.property.landValue } : null,
         lease: lease.create && ex.lease && propertyId ? { unitId: lease.unitId ? Number(lease.unitId) : null, tenantName: ex.lease.tenantName || "Tenant", tenantEmail: ex.lease.tenantEmail, startDate: ex.lease.startDate, endDate: ex.lease.endDate, rent: ex.lease.rent, deposit: ex.lease.deposit, trackFromThisMonth: lease.trackFromThisMonth } : null,
@@ -192,9 +196,13 @@ function ReviewCard({ item, properties, onDone }: { item: Item; properties: Prop
 
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Field label="Document type"><Select value={ex.docType} onChange={(e) => set({ docType: e.target.value as DocTypeId })}>{DOC_TYPES.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}</Select></Field>
-        <Field label="Property" hint={ex.propertyHint ? `On document: ${ex.propertyHint}` : undefined}>
-          <Select value={propertyId} onChange={(e) => setPropertyId(e.target.value)}><option value="">{ex.docType === "w2" ? "Not property-specific" : "Choose property…"}</option>{(properties ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
-        </Field>
+        {isBank ? (
+          <Field label="Account" hint="Bank + last 4 digits, so statements stay separate."><Input value={account} onChange={(e) => setAccount(e.target.value)} placeholder="Chase Business ****1234" /></Field>
+        ) : (
+          <Field label="Property" hint={ex.propertyHint ? `On document: ${ex.propertyHint}` : undefined}>
+            <Select value={propertyId} onChange={(e) => setPropertyId(e.target.value)}><option value="">{ex.docType === "w2" ? "Not property-specific" : "Choose property…"}</option>{(properties ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
+          </Field>
+        )}
         <Field label="Tax year"><Select value={ex.taxYear ?? ""} onChange={(e) => set({ taxYear: e.target.value ? Number(e.target.value) : null })}><option value="">None</option>{YEARS.map((y) => <option key={y}>{y}</option>)}</Select></Field>
         <Field label="Filed as"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
       </div>
@@ -203,14 +211,21 @@ function ReviewCard({ item, properties, onDone }: { item: Item; properties: Prop
         <div className="mt-5">
           <div className="flex items-center justify-between mb-2">
             <h4 className="text-sm font-bold text-ink">Transactions to add</h4>
-            <Button variant="subtle" size="sm" icon={<Plus className="size-4" />} onClick={() => set({ transactions: [...ex.transactions, { date: "", amount: 0, type: "expense", category: "repairs", payee: "", description: "", include: true }] })}>Add line</Button>
+            <div className="flex items-center gap-2">
+              {isBank && ex.transactions.length > 0 && (
+                <Select aria-label="Assign every line to" className="h-8 w-52 text-[13px]" value="" onChange={(e) => { const v = e.target.value; if (v) set({ transactions: ex.transactions.map((t) => ({ ...t, propertyId: v === "llc" ? null : Number(v) })) }); }}>
+                  <option value="">Assign all lines to…</option><option value="llc">LLC-level (no property)</option>{(properties ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </Select>
+              )}
+              <Button variant="subtle" size="sm" icon={<Plus className="size-4" />} onClick={() => set({ transactions: [...ex.transactions, { date: "", amount: 0, type: "expense", category: "repairs", payee: "", description: "", include: true }] })}>Add line</Button>
+            </div>
           </div>
           {!ex.transactions.length ? (
             <p className="text-sm text-muted rounded-md bg-app px-4 py-3">Nothing to book from this document. It will just be filed with your {ex.taxYear ?? ""} tax documents.</p>
           ) : (
             <div className="overflow-x-auto rounded-md border border-line">
               <table className="w-full text-sm">
-                <thead><tr className="bg-app/60 text-left text-xs font-semibold uppercase tracking-wide text-muted"><th className="px-3 py-2 w-8"><span className="sr-only">Include</span></th><th className="px-3 py-2">Date</th><th className="px-3 py-2">Type</th><th className="px-3 py-2">Category</th><th className="px-3 py-2">Payee</th><th className="px-3 py-2">Description</th><th className="px-3 py-2 text-right">Amount</th><th className="px-3 py-2 w-8"><span className="sr-only">Remove</span></th></tr></thead>
+                <thead><tr className="bg-app/60 text-left text-xs font-semibold uppercase tracking-wide text-muted"><th className="px-3 py-2 w-8"><span className="sr-only">Include</span></th><th className="px-3 py-2">Date</th><th className="px-3 py-2">Type</th><th className="px-3 py-2">Category</th>{isBank && <th className="px-3 py-2">Property</th>}<th className="px-3 py-2">Payee</th><th className="px-3 py-2">Description</th><th className="px-3 py-2 text-right">Amount</th><th className="px-3 py-2 w-8"><span className="sr-only">Remove</span></th></tr></thead>
                 <tbody>
                   {ex.transactions.map((t, i) => (
                     <tr key={i} className={cn("border-t border-line", !t.include && "opacity-45")}>
@@ -218,6 +233,7 @@ function ReviewCard({ item, properties, onDone }: { item: Item; properties: Prop
                       <td className="px-2 py-1.5"><Input type="date" className={cn("h-9 w-36", !t.date && t.include && "border-bad")} value={t.date} onChange={(e) => setTx(i, { date: e.target.value })} /></td>
                       <td className="px-2 py-1.5"><Select className="h-9 w-32" value={t.type} onChange={(e) => setTx(i, { type: e.target.value as "income" | "expense", category: e.target.value === "income" ? "rents" : "repairs" })}><option value="expense">Expense</option><option value="income">Income</option></Select></td>
                       <td className="px-2 py-1.5"><Select className="h-9 w-52" value={t.category} onChange={(e) => setTx(i, { category: e.target.value })}>{t.type === "income" ? INCOME_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>) : SCHEDULE_E_EXPENSES.map((c) => <option key={c.id} value={c.id}>Line {c.line} · {c.label}</option>)}</Select></td>
+                      {isBank && <td className="px-2 py-1.5"><Select aria-label="Property" className="h-9 w-44" value={t.propertyId == null ? "" : String(t.propertyId)} onChange={(e) => setTx(i, { propertyId: e.target.value ? Number(e.target.value) : null })}><option value="">LLC-level</option>{(properties ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></td>}
                       <td className="px-2 py-1.5"><Input className="h-9 w-36" value={t.payee} onChange={(e) => setTx(i, { payee: e.target.value })} /></td>
                       <td className="px-2 py-1.5"><Input className="h-9 min-w-44" value={t.description} onChange={(e) => setTx(i, { description: e.target.value })} /></td>
                       <td className="px-2 py-1.5"><Input type="number" step="0.01" min="0" className="h-9 w-28 text-right" value={t.amount || ""} onChange={(e) => setTx(i, { amount: Number(e.target.value) })} /></td>
@@ -228,7 +244,7 @@ function ReviewCard({ item, properties, onDone }: { item: Item; properties: Prop
               </table>
             </div>
           )}
-          {chosen.length > 0 && <p className="text-xs text-muted mt-2">Adds {chosen.length} line{chosen.length === 1 ? "" : "s"}: <span className="text-ok font-semibold">{money(Math.round(inc * 100))} income</span> · <span className="font-semibold text-ink">{money(Math.round(exp * 100))} expenses</span>. Lines already in your books are skipped automatically.</p>}
+          {chosen.length > 0 && <p className="text-xs text-muted mt-2">Adds {chosen.length} line{chosen.length === 1 ? "" : "s"}: <span className="text-ok font-semibold">{money(Math.round(inc * 100))} income</span> · <span className="font-semibold text-ink">{money(Math.round(exp * 100))} expenses</span>. Lines already in your books are skipped automatically.{isBank && unassigned > 0 && <> {unassigned} line{unassigned === 1 ? " is" : "s are"} LLC-level (no property) — fine for shared costs like registered-agent or software fees; assign the rest to a property so each property's P&L is right.</>}</p>}
         </div>
       )}
 

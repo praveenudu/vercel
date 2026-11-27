@@ -26,6 +26,7 @@ import DocumentsPage from "./pages/landlord/documents";
 import ReportsPage from "./pages/landlord/reports";
 import ImportPage from "./pages/landlord/import";
 import TaxPage from "./pages/landlord/tax";
+import PnlPage, { CpaPnl } from "./pages/landlord/pnl";
 import { TaxPackagePrintPage } from "./pages/landlord/tax-print";
 import BillingPage from "./pages/landlord/billing";
 
@@ -62,6 +63,7 @@ const routes: [Role, string, ComponentType][] = [
   ["landlord", "/reports", ReportsPage],
   ["landlord", "/import", ImportPage],
   ["landlord", "/tax", TaxPage],
+  ["landlord", "/pnl", PnlPage],
   ["landlord", "/billing", BillingPage],
   ["tenant", "/tenant", TenantHome],
   ["tenant", "/tenant/payments", TenantPayments],
@@ -73,6 +75,7 @@ const routes: [Role, string, ComponentType][] = [
   ["cpa", "/cpa/reports", CpaReports],
   ["cpa", "/cpa/transactions", CpaTransactions],
   ["cpa", "/cpa/tax", CpaTax],
+  ["cpa", "/cpa/pnl", CpaPnl],
   ["cpa", "/cpa/documents", CpaDocuments],
 ];
 
