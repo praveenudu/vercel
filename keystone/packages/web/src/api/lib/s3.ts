@@ -26,3 +26,10 @@ export function presignGet(key: string, filename?: string) {
     { expiresIn: 3600 },
   );
 }
+
+/** Reads an object fully into memory (used for AI document intake; uploads are capped well under 32MB). */
+export async function getObjectBytes(key: string) {
+  const res = await s3.send(new GetObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key }));
+  const bytes = await res.Body!.transformToByteArray();
+  return { bytes, contentType: res.ContentType ?? "" };
+}

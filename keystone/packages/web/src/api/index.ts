@@ -17,6 +17,9 @@ import { files } from "./routes/files";
 import { demo } from "./routes/demo";
 import { billing } from "./routes/billing";
 import { email } from "./routes/email";
+import { intake } from "./routes/intake";
+import { tax } from "./routes/tax";
+import { pnl } from "./routes/pnl";
 import { startReminderScheduler } from "./services/reminders";
 
 export const router = {
@@ -40,6 +43,9 @@ export const router = {
   demo,
   billing,
   email,
+  intake,
+  tax,
+  pnl,
 };
 
 export type AppRouter = typeof router;
