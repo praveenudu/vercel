@@ -1,7 +1,7 @@
 // Vercel entrypoint: serves the Hono + oRPC API (all /api/* routes) as a Node function.
 // The Bun-only server (packages/web/src/__server.ts) is not used on Vercel.
 import { handle } from "hono/vercel";
-import app from "../packages/web/src/api";
+import app from "./api";
 
 export const config = { runtime: "nodejs" };
 
