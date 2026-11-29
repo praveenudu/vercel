@@ -74,4 +74,4 @@ packages/mobile/scripts/*
 !packages/mobile/scripts/generate-ios-certs.py
 
 # generated Vercel function bundle
-api/*.mjs
+server/
