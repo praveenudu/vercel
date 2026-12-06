@@ -1,15 +1,16 @@
-import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
+import { text, integer, serial, boolean, timestamp } from "drizzle-orm/pg-core";
+import { app } from "./pg-schema";
 
 export * from "./auth-schema";
 
-const id = () => integer("id").primaryKey({ autoIncrement: true });
+const id = () => serial("id").primaryKey();
 const createdAt = () =>
-  integer("created_at", { mode: "timestamp" })
+  timestamp("created_at", { withTimezone: true })
     .notNull()
     .$defaultFn(() => new Date());
 
 /** Role + workspace for every user. Landlords own a workspace (landlordId = own userId). */
-export const profiles = sqliteTable("profiles", {
+export const profiles = app.table("profiles", {
   userId: text("user_id").primaryKey(),
   role: text("role").notNull().default("landlord"), // landlord | tenant | vendor | cpa
   landlordId: text("landlord_id").notNull(),
@@ -20,13 +21,13 @@ export const profiles = sqliteTable("profiles", {
   approvalThreshold: integer("approval_threshold").notNull().default(100000), // cents
   defaultLateFee: integer("default_late_fee").notNull().default(5000),
   defaultGraceDays: integer("default_grace_days").notNull().default(5),
-  remindersEnabled: integer("reminders_enabled", { mode: "boolean" }).notNull().default(true),
+  remindersEnabled: boolean("reminders_enabled").notNull().default(true),
   reminderDays: integer("reminder_days").notNull().default(3),
-  notifyEmails: integer("notify_emails", { mode: "boolean" }).notNull().default(true), // landlord alerts
+  notifyEmails: boolean("notify_emails").notNull().default(true), // landlord alerts
   createdAt: createdAt(),
 });
 
-export const invites = sqliteTable("invites", {
+export const invites = app.table("invites", {
   id: id(),
   code: text("code").notNull().unique(),
   landlordId: text("landlord_id").notNull(),
@@ -36,18 +37,18 @@ export const invites = sqliteTable("invites", {
   vendorId: integer("vendor_id"),
   leaseId: integer("lease_id"),
   acceptedBy: text("accepted_by"),
-  acceptedAt: integer("accepted_at", { mode: "timestamp" }),
+  acceptedAt: timestamp("accepted_at", { withTimezone: true }),
   createdAt: createdAt(),
 });
 
-export const portfolios = sqliteTable("portfolios", {
+export const portfolios = app.table("portfolios", {
   id: id(),
   landlordId: text("landlord_id").notNull(),
   name: text("name").notNull(),
   createdAt: createdAt(),
 });
 
-export const properties = sqliteTable("properties", {
+export const properties = app.table("properties", {
   id: id(),
   landlordId: text("landlord_id").notNull(),
   portfolioId: integer("portfolio_id"),
@@ -65,7 +66,7 @@ export const properties = sqliteTable("properties", {
   createdAt: createdAt(),
 });
 
-export const units = sqliteTable("units", {
+export const units = app.table("units", {
   id: id(),
   landlordId: text("landlord_id").notNull(),
   propertyId: integer("property_id").notNull(),
@@ -82,7 +83,7 @@ export const units = sqliteTable("units", {
   createdAt: createdAt(),
 });
 
-export const applications = sqliteTable("applications", {
+export const applications = app.table("applications", {
   id: id(),
   landlordId: text("landlord_id").notNull(),
   unitId: integer("unit_id").notNull(),
@@ -99,22 +100,22 @@ export const applications = sqliteTable("applications", {
   employmentMonths: integer("employment_months").notNull().default(0),
   prevLandlord: text("prev_landlord").notNull().default(""),
   prevLandlordPhone: text("prev_landlord_phone").notNull().default(""),
-  priorEviction: integer("prior_eviction", { mode: "boolean" }).notNull().default(false),
+  priorEviction: boolean("prior_eviction").notNull().default(false),
   occupants: integer("occupants").notNull().default(1),
   pets: text("pets").notNull().default(""),
   referencesJson: text("references_json").notNull().default("[]"),
   moveInDate: text("move_in_date").notNull().default(""),
-  consent: integer("consent", { mode: "boolean" }).notNull().default(false),
+  consent: boolean("consent").notNull().default(false),
   consentSignature: text("consent_signature").notNull().default(""),
   status: text("status").notNull().default("submitted"), // submitted | screening | review | info_requested | approved | rejected
   score: integer("score"),
   recommendation: text("recommendation"),
   notes: text("notes").notNull().default(""),
-  decidedAt: integer("decided_at", { mode: "timestamp" }),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
   createdAt: createdAt(),
 });
 
-export const screeningReports = sqliteTable("screening_reports", {
+export const screeningReports = app.table("screening_reports", {
   id: id(),
   applicationId: integer("application_id").notNull(),
   provider: text("provider").notNull().default("TransUnion SmartMove (sandbox)"),
@@ -123,14 +124,14 @@ export const screeningReports = sqliteTable("screening_reports", {
   evictionRecords: integer("eviction_records").notNull().default(0),
   criminalRecords: integer("criminal_records").notNull().default(0),
   collections: integer("collections").notNull().default(0),
-  incomeVerified: integer("income_verified", { mode: "boolean" }).notNull().default(false),
+  incomeVerified: boolean("income_verified").notNull().default(false),
   verifiedIncome: integer("verified_income").notNull().default(0),
   riskLevel: text("risk_level").notNull(),
   breakdownJson: text("breakdown_json").notNull().default("{}"),
   createdAt: createdAt(),
 });
 
-export const leases = sqliteTable("leases", {
+export const leases = app.table("leases", {
   id: id(),
   landlordId: text("landlord_id").notNull(),
   unitId: integer("unit_id").notNull(),
@@ -150,17 +151,17 @@ export const leases = sqliteTable("leases", {
   signMethod: text("sign_method").notNull().default("esign"), // esign | upload
   tenantSignature: text("tenant_signature"),
   tenantSignatureType: text("tenant_signature_type"),
-  tenantSignedAt: integer("tenant_signed_at", { mode: "timestamp" }),
+  tenantSignedAt: timestamp("tenant_signed_at", { withTimezone: true }),
   tenantSignIp: text("tenant_sign_ip"),
   landlordSignature: text("landlord_signature"),
   landlordSignatureType: text("landlord_signature_type"),
-  landlordSignedAt: integer("landlord_signed_at", { mode: "timestamp" }),
+  landlordSignedAt: timestamp("landlord_signed_at", { withTimezone: true }),
   inviteCode: text("invite_code"),
-  sentAt: integer("sent_at", { mode: "timestamp" }),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
   createdAt: createdAt(),
 });
 
-export const rentCharges = sqliteTable("rent_charges", {
+export const rentCharges = app.table("rent_charges", {
   id: id(),
   landlordId: text("landlord_id").notNull(),
   leaseId: integer("lease_id").notNull(),
@@ -171,7 +172,7 @@ export const rentCharges = sqliteTable("rent_charges", {
   createdAt: createdAt(),
 });
 
-export const payments = sqliteTable("payments", {
+export const payments = app.table("payments", {
   id: id(),
   landlordId: text("landlord_id").notNull(),
   leaseId: integer("lease_id").notNull(),
@@ -185,7 +186,7 @@ export const payments = sqliteTable("payments", {
   createdAt: createdAt(),
 });
 
-export const vendors = sqliteTable("vendors", {
+export const vendors = app.table("vendors", {
   id: id(),
   landlordId: text("landlord_id").notNull(),
   userId: text("user_id"),
@@ -195,11 +196,11 @@ export const vendors = sqliteTable("vendors", {
   email: text("email").notNull().default(""),
   phone: text("phone").notNull().default(""),
   taxIdLast4: text("tax_id_last4").notNull().default(""),
-  w9OnFile: integer("w9_on_file", { mode: "boolean" }).notNull().default(false),
+  w9OnFile: boolean("w9_on_file").notNull().default(false),
   createdAt: createdAt(),
 });
 
-export const maintenanceRequests = sqliteTable("maintenance_requests", {
+export const maintenanceRequests = app.table("maintenance_requests", {
   id: id(),
   landlordId: text("landlord_id").notNull(),
   unitId: integer("unit_id").notNull(),
@@ -213,14 +214,14 @@ export const maintenanceRequests = sqliteTable("maintenance_requests", {
   status: text("status").notNull().default("new"), // new | assigned | scheduled | in_progress | completed | closed
   vendorId: integer("vendor_id"),
   scheduledFor: text("scheduled_for"),
-  entryPermission: integer("entry_permission", { mode: "boolean" }).notNull().default(true),
+  entryPermission: boolean("entry_permission").notNull().default(true),
   photosJson: text("photos_json").notNull().default("[]"),
   vendorNotes: text("vendor_notes").notNull().default(""),
-  completedAt: integer("completed_at", { mode: "timestamp" }),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
   createdAt: createdAt(),
 });
 
-export const invoices = sqliteTable("invoices", {
+export const invoices = app.table("invoices", {
   id: id(),
   landlordId: text("landlord_id").notNull(),
   vendorId: integer("vendor_id").notNull(),
@@ -242,7 +243,7 @@ export const invoices = sqliteTable("invoices", {
 });
 
 /** Cash management ledger — every income/expense, tagged to Schedule E category. */
-export const transactions = sqliteTable("transactions", {
+export const transactions = app.table("transactions", {
   id: id(),
   landlordId: text("landlord_id").notNull(),
   propertyId: integer("property_id"),
@@ -258,7 +259,7 @@ export const transactions = sqliteTable("transactions", {
   createdAt: createdAt(),
 });
 
-export const documents = sqliteTable("documents", {
+export const documents = app.table("documents", {
   id: id(),
   landlordId: text("landlord_id").notNull(),
   propertyId: integer("property_id"),
@@ -270,11 +271,11 @@ export const documents = sqliteTable("documents", {
   contentType: text("content_type").notNull().default(""),
   size: integer("size").notNull().default(0),
   uploadedBy: text("uploaded_by").notNull().default(""),
-  sharedWithCpa: integer("shared_with_cpa", { mode: "boolean" }).notNull().default(true),
+  sharedWithCpa: boolean("shared_with_cpa").notNull().default(true),
   createdAt: createdAt(),
 });
 
-export const activity = sqliteTable("activity", {
+export const activity = app.table("activity", {
   id: id(),
   landlordId: text("landlord_id").notNull(),
   entityType: text("entity_type").notNull(),
@@ -285,7 +286,7 @@ export const activity = sqliteTable("activity", {
 });
 
 /** Every outbound email — sent, failed or skipped (demo/test addresses). dedupeKey stops repeat reminders. */
-export const emailLog = sqliteTable("email_log", {
+export const emailLog = app.table("email_log", {
   id: id(),
   landlordId: text("landlord_id").notNull(),
   to: text("to").notNull(),
@@ -301,7 +302,7 @@ export const emailLog = sqliteTable("email_log", {
 });
 
 /** AI document intake — what Claude read from an uploaded document, awaiting the owner's review. */
-export const extractions = sqliteTable("extractions", {
+export const extractions = app.table("extractions", {
   id: id(),
   landlordId: text("landlord_id").notNull(),
   documentId: integer("document_id").notNull(),
@@ -313,7 +314,7 @@ export const extractions = sqliteTable("extractions", {
 });
 
 /** Per-year taxpayer info that lives outside the rental books (W-2s, filing status). */
-export const taxProfiles = sqliteTable("tax_profiles", {
+export const taxProfiles = app.table("tax_profiles", {
   id: id(),
   landlordId: text("landlord_id").notNull(),
   taxYear: integer("tax_year").notNull(),
