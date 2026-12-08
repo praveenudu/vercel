@@ -44,3 +44,7 @@ Product names and syntax in Databricks and Snowflake change between releases (fo
 ## Local preview
 
 Open `index.html` in a browser, or run `npx serve .` in this folder.
+
+## Banking and cloud-platform categories
+
+Seven categories sit at the top of the sidebar: "Banking (your experience)" (banking domain and data modeling, banking project stories) and "Cloud platforms" (AWS, Airflow and CI/CD, Azure, pipeline patterns, Azure vs AWS). Questions are prefixed BK, BS, AW, AF, AZ, PP and CL. Yellow `[your number: ...]` chips mark metrics to replace with your own real figures before an interview.
