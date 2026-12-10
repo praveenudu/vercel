@@ -1,0 +1,69 @@
+table,column,type,description,pii_class,masking_or_handling,source
+curated.dim_customer,customer_key,BIGINT,Surrogate key (identity),None,-,Generated
+curated.dim_customer,customer_id,VARCHAR(20),Customer 360 business key,Internal,-,Customer 360
+curated.dim_customer,full_name,VARCHAR(200),Legal name of borrower or contact,Restricted PII,Masked to first initial for non-privileged roles,Customer 360
+curated.dim_customer,date_of_birth,DATE,Date of birth (individual guarantors),Restricted PII,Masked to year only,Customer 360
+curated.dim_customer,tax_id,VARCHAR(11),SSN or EIN,Restricted PII,Masked to last 4; hashed (salted SHA-256) downstream,Customer 360
+curated.dim_customer,address_line,VARCHAR(200),Mailing address,Restricted PII,Masked fully for non-privileged roles,Customer 360
+curated.dim_customer,region_code,VARCHAR(10),Portfolio region used by row-level security,Internal,Row-level security key,Customer 360
+curated.dim_customer,effective_from,DATE,SCD2 start date,None,-,Pipeline
+curated.dim_customer,effective_to,DATE,SCD2 end date (9999-12-31 if current),None,-,Pipeline
+curated.dim_customer,is_current,BOOLEAN,True for the current version,None,-,Pipeline
+curated.dim_loan_account,loan_key,BIGINT,Surrogate key (identity),None,-,Generated
+curated.dim_loan_account,loan_id,VARCHAR(20),Lending platform loan or facility number,Confidential,Masked to last 4 for non-privileged roles,Lender data
+curated.dim_loan_account,customer_key,BIGINT,FK to dim_customer,None,-,Pipeline
+curated.dim_loan_account,facility_type,VARCHAR(30),"Term loan, line of credit, etc.",Internal,-,Lender data
+curated.dim_loan_account,commitment_amt,"DECIMAL(18,2)",Total committed amount,Confidential,-,Lender data
+curated.dim_loan_account,initial_funding_amt,"DECIMAL(18,2)",Initial funding or deposit amount at origination,Confidential,-,Lender data
+curated.dim_loan_account,origination_date,DATE,Date the loan was originated,Internal,-,Lender data
+curated.dim_loan_account,settlement_date,DATE,Date the loan was settled or paid off (NULL while open),Internal,-,Lender data
+curated.dim_loan_account,status_cd,VARCHAR(10),"Open, matured, charged-off, settled",Internal,-,Lender data
+curated.dim_loan_account,region_code,VARCHAR(10),Portfolio region (row-level security key),Internal,Row-level security key,Lender data
+curated.dim_loan_account,business_unit,VARCHAR(30),Owning business unit,Internal,Row-level security key,Lender data
+curated.fact_loan_payment,payment_key,BIGINT,Surrogate key (identity),None,-,Generated
+curated.fact_loan_payment,loan_key,BIGINT,FK to dim_loan_account,None,-,Pipeline
+curated.fact_loan_payment,payment_due_date,DATE,Scheduled due date,Internal,-,Vendor payment file
+curated.fact_loan_payment,payment_received_date,DATE,Date the payment was received (business date),Internal,-,Vendor payment file
+curated.fact_loan_payment,amount_due,"DECIMAL(18,2)",Scheduled payment amount,Confidential,-,Vendor payment file
+curated.fact_loan_payment,amount_paid,"DECIMAL(18,2)",Amount actually paid,Confidential,-,Vendor payment file
+curated.fact_loan_payment,days_late,INT,Days between due and received date (0 if on time),Internal,-,Derived
+curated.fact_loan_payment,payment_status_cd,VARCHAR(10),"On-time, late, partial, missed",Internal,-,Vendor payment file
+curated.fact_loan_payment,load_date,DATE,Date this row was loaded (used for reload),None,-,Pipeline
+curated.fact_credit_rating,rating_key,BIGINT,Surrogate key (identity),None,-,Generated
+curated.fact_credit_rating,customer_key,BIGINT,FK to dim_customer,None,-,Pipeline
+curated.fact_credit_rating,rating_cd,VARCHAR(10),Credit rating grade from the vendor,Confidential,-,Vendor credit file
+curated.fact_credit_rating,rating_score,INT,Numeric score from the vendor,Confidential,-,Vendor credit file
+curated.fact_credit_rating,rating_date,DATE,Date the rating was assigned,Internal,-,Vendor credit file
+curated.fact_credit_rating,effective_from,DATE,Rating valid from,None,-,Pipeline
+curated.fact_credit_rating,effective_to,DATE,Rating valid to,None,-,Pipeline
+curated.fact_credit_rating,load_date,DATE,Date this row was loaded,None,-,Pipeline
+curated.fact_loan_balance_snapshot,snapshot_month_end,DATE,Month-end date of the snapshot,None,-,Pipeline
+curated.fact_loan_balance_snapshot,loan_key,BIGINT,FK to dim_loan_account,None,-,Pipeline
+curated.fact_loan_balance_snapshot,outstanding_balance,"DECIMAL(18,2)",Balance at month end (semi-additive: do not sum across months),Confidential,-,Lender data
+curated.fact_loan_balance_snapshot,available_commitment,"DECIMAL(18,2)",Commitment minus outstanding,Confidential,-,Derived
+curated.fact_loan_balance_snapshot,days_past_due,INT,Days past due at month end,Internal,-,Derived
+curated.fact_loan_balance_snapshot,delinquency_bucket,VARCHAR(10),"Current, 30, 60, 90+",Internal,-,Derived
+curated.fact_loan_balance_snapshot,credit_rating_cd,VARCHAR(10),Rating in force at month end,Confidential,-,Credit rating
+curated.fact_loan_balance_snapshot,load_date,DATE,Date the snapshot was built,None,-,Pipeline
+curated.fact_loan_lifecycle,loan_key,BIGINT,FK to dim_loan_account (one row per loan),None,-,Pipeline
+curated.fact_loan_lifecycle,origination_date,DATE,Start of life of loan,Internal,-,Lender data
+curated.fact_loan_lifecycle,initial_funding_amt,"DECIMAL(18,2)",Initial deposit or funding,Confidential,-,Lender data
+curated.fact_loan_lifecycle,cumulative_paid_amt,"DECIMAL(18,2)",Sum of payments from origination to as-of date or settlement,Confidential,-,Derived from fact_loan_payment
+curated.fact_loan_lifecycle,current_balance,"DECIMAL(18,2)",Latest outstanding balance,Confidential,-,Lender data
+curated.fact_loan_lifecycle,last_payment_date,DATE,Most recent payment received,Internal,-,Derived
+curated.fact_loan_lifecycle,settlement_date,DATE,Date settled (NULL while open),Internal,-,Lender data
+ctl.load_watermark,source_name,VARCHAR(60),Source or file feed name (primary key),None,-,Pipeline
+ctl.load_watermark,last_watermark_ts,TIMESTAMP,Highest modified timestamp loaded successfully,None,-,Pipeline
+ctl.load_watermark,last_load_date,DATE,Last business load date loaded successfully,None,-,Pipeline
+ctl.load_watermark,last_status,VARCHAR(10),SUCCESS or FAILED,None,-,Pipeline
+ctl.load_audit,run_id,VARCHAR(40),Unique run identifier,None,-,Pipeline
+ctl.load_audit,pipeline_name,VARCHAR(80),Pipeline or job name,None,-,Pipeline
+ctl.load_audit,source_file,VARCHAR(300),S3 key of the file processed,None,-,Pipeline
+ctl.load_audit,load_date,DATE,Business load date,None,-,Pipeline
+ctl.load_audit,rows_read,BIGINT,Rows read from source,None,-,Pipeline
+ctl.load_audit,rows_loaded,BIGINT,Rows written,None,-,Pipeline
+ctl.load_audit,rows_rejected,BIGINT,Rows sent to quarantine,None,-,Pipeline
+ctl.load_audit,status,VARCHAR(10),"SUCCESS, FAILED, QUARANTINED",None,-,Pipeline
+ctl.load_audit,run_by,VARCHAR(80),Service account or user that ran the load (SOX evidence),None,-,Pipeline
+sec.user_region_entitlement,user_name,VARCHAR(80),Database user or role member,None,-,Access management
+sec.user_region_entitlement,region_code,VARCHAR(10),Region the user may see,None,-,Access management
