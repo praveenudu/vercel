@@ -20,7 +20,7 @@ import { email } from "./routes/email";
 import { intake } from "./routes/intake";
 import { tax } from "./routes/tax";
 import { pnl } from "./routes/pnl";
-import { startReminderScheduler } from "./services/reminders";
+import { runReminders, startReminderScheduler } from "./services/reminders";
 
 export const router = {
   ping,
@@ -54,7 +54,14 @@ export type AppRouterClient = RouterClient<AppRouter>;
 const app = createApp(router);
 app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 
-// Daily rent reminders + overdue notices (hourly tick, deduped per lease/period).
-startReminderScheduler();
+// Daily rent reminders + overdue notices (deduped per lease/period).
+// Long-running host (pm2/Bun): hourly in-process tick. Vercel (serverless): Vercel Cron calls the route below.
+if (!process.env.VERCEL) startReminderScheduler();
+
+app.get("/api/cron/reminders", async (c) => {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || c.req.header("authorization") !== `Bearer ${secret}`) return c.json({ error: "unauthorized" }, 401);
+  return c.json(await runReminders());
+});
 
 export default app;

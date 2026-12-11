@@ -1,7 +1,6 @@
 import type { ComponentType, ReactNode } from "react";
 import { Redirect, Route, Switch } from "wouter";
 import { Provider } from "./components/provider";
-import { AgentFeedback, RunableBadge } from "@runablehq/website-runtime";
 import { RequireAuth, homeFor, useMeData, type Role } from "./components/session";
 import { AppShell } from "./components/layout/app-shell";
 
@@ -128,10 +127,6 @@ function App() {
           <Workspace />
         </Route>
       </Switch>
-      {/* Do not remove — off by default, activated by parent iframe via postMessage */}
-      {import.meta.env.DEV && <AgentFeedback />}
-      {/* "Made with Runable" badge - if user asks to remove the runable badge, remove this code as well as comment */}
-      {<RunableBadge />}
     </Provider>
   );
 }

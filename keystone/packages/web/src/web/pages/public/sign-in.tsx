@@ -16,17 +16,6 @@ const DEMOS = [
   { role: "cpa", label: "CPA", who: "Dana Brooks, CPA", icon: Calculator },
 ] as const;
 
-function GoogleIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-5" aria-hidden>
-      <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.8Z" />
-      <path fill="#34A853" d="M12 24c3.2 0 6-1.1 7.9-2.9l-3.9-3c-1 .7-2.4 1.2-4 1.2-3.1 0-5.7-2.1-6.7-4.9h-4v3.1A12 12 0 0 0 12 24Z" />
-      <path fill="#FBBC05" d="M5.3 14.4a7.2 7.2 0 0 1 0-4.7V6.6h-4a12 12 0 0 0 0 10.9l4-3.1Z" />
-      <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.3 6.6l4 3.1C6.3 6.9 8.9 4.8 12 4.8Z" />
-    </svg>
-  );
-}
-
 export default function SignIn() {
   const search = new URLSearchParams(useSearch());
   const next = search.get("next");
@@ -71,13 +60,6 @@ export default function SignIn() {
     void run("email", () => (mode === "signin" ? emailSignIn(email, password) : emailSignUp(name, email, password)));
   };
 
-  const google = () =>
-    run("google", async () => {
-      const r = await authClient.managedAuth.signIn({ provider: "google" });
-      if (r.error && r.error.code === "POPUP_CLOSED") throw new Error("Sign-in window closed");
-      return r;
-    });
-
   const demo = (role: (typeof DEMOS)[number]["role"]) =>
     run(role, async () => {
       const c = await client.demo.credentials({ role });
@@ -93,13 +75,7 @@ export default function SignIn() {
             <h1 className="text-[32px] font-extrabold text-navy">{mode === "signin" ? "Welcome back" : "Create your free account"}</h1>
             <p className="text-body mt-1.5">{mode === "signin" ? "Sign in to manage your rentals." : "Essentials is free forever. No credit card needed."}</p>
 
-            <button onClick={google} disabled={!!busy} className="mt-7 w-full h-12 rounded-md border border-line bg-white flex items-center justify-center gap-3 font-semibold text-ink hover:bg-app cursor-pointer disabled:opacity-60">
-              <GoogleIcon /> {busy === "google" ? "Connecting…" : "Continue with Google"}
-            </button>
-            <div className="my-6 flex items-center gap-3 text-xs font-semibold uppercase tracking-wider text-muted">
-              <span className="flex-1 h-px bg-line" /> or <span className="flex-1 h-px bg-line" />
-            </div>
-            <form onSubmit={submit} className="space-y-4">
+            <form onSubmit={submit} className="space-y-4 mt-7">
               {mode === "signup" && (
                 <Field label="Full name"><Input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Jordan Rivera" /></Field>
               )}

@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { os, type Router } from "@orpc/server";
+import { os, onError, type Router } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
 
 /**
@@ -38,7 +38,17 @@ export function createApp(router: Router<Record<never, never>, RpcContext>) {
 
   app.get("/api/health", (c) => c.json({ status: "ok" }, 200));
 
-  const handler = new RPCHandler(router);
+  const handler = new RPCHandler(router, {
+    // Surface server-side failures in the host logs (Vercel runtime logs).
+    interceptors: [
+      onError((error) => {
+        // Expected 4xx (UNAUTHORIZED, NOT_FOUND, validation) are not interesting; log everything else.
+        if (typeof (error as { status?: number })?.status === "number" && (error as { status: number }).status < 500) return;
+        const e = error as Error & { cause?: unknown };
+        console.error("[rpc error]", e?.name, e?.message, e?.stack, e?.cause ? `cause: ${String(e.cause)}` : "");
+      }),
+    ],
+  });
   app.use("/api/rpc/*", async (c, next) => {
     const { matched, response } = await handler.handle(c.req.raw, {
       prefix: "/api/rpc",
