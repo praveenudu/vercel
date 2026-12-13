@@ -101,6 +101,21 @@
   .msg { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:20px; color:var(--ink-2); }
   .msg code { display:inline-block; margin-top:6px; font-size:12.5px; color:var(--muted); word-break:break-all; }
   .hide { display:none; }
+
+  /* deal analysis tab */
+  .dgrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px 12px; margin-bottom:14px; }
+  .dgrid label { display:block; font-size:12px; color:var(--muted); }
+  .dgrid input, .dpick select { width:100%; font:inherit; font-size:14px; padding:7px 9px; margin-top:3px; background:var(--surface); color:var(--ink); border:1px solid var(--border); border-radius:8px; }
+  .dpick { margin-bottom:12px; }
+  .dpick select { max-width:100%; }
+  .dverdict { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:14px 16px; margin:0 0 16px; }
+  .dverdict strong { font-size:17px; }
+  .dverdict ul { margin:8px 0 0; padding-left:18px; color:var(--ink-2); font-size:13.5px; }
+  .dpos { color:var(--good); font-weight:500; } .dneg { color:var(--warn); font-weight:500; }
+  details.dassume { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:10px 16px; margin:16px 0; font-size:13.5px; color:var(--ink-2); }
+  details.dassume summary { cursor:pointer; color:var(--ink); }
+  details.dassume table td, details.dassume table th { padding:4px 8px; font-size:13px; }
+
   .srcs { font-size:12.5px; color:var(--ink-2); line-height:1.7; }
   .srcs a, .cal a { color:var(--flag); }
 
@@ -193,6 +208,7 @@
     <button id="tabAuc" role="tab" aria-selected="false">Auctions<span class="count" id="cAuc"></span></button>
     <button id="tabTax" role="tab" aria-selected="false">Tax sales<span class="count" id="cTax"></span></button>
     <button id="tabTru" role="tab" aria-selected="false">Trustee sales<span class="count" id="cTru"></span></button>
+    <button id="tabDeal" role="tab" aria-selected="false">Deal analysis<span class="count" id="cDeal"></span></button>
   </div>
 
   <!-- LAND -->
@@ -288,6 +304,44 @@
       </div>
     </div>
     <p class="note">Notices are filed as legal descriptions, so many carry no street address. The table above fills as notices are parsed; the calendar and posting links work regardless.</p>
+  </div>
+
+  <!-- DEAL ANALYSIS -->
+  <div id="paneDeal" class="hide">
+    <div class="dpick">
+      <label for="dPick" class="where">Load a tracked property (price is filled in; ARV, repairs and rent come from the analyzer where estimated)</label>
+      <select id="dPick"><option value="">Loading properties...</option></select>
+    </div>
+    <div class="dgrid" id="dInputs">
+      <div><label>Purchase price ($)<input id="dAsk" type="number" min="0" step="1000"></label></div>
+      <div><label>ARV after repair ($)<input id="dArv" type="number" min="0" step="1000"></label></div>
+      <div><label>Repairs / modifications ($)<input id="dRep" type="number" min="0" step="500"></label></div>
+      <div><label>Monthly rent ($, optional)<input id="dRent" type="number" min="0" step="25"></label></div>
+      <div><label>Roof / HVAC / plumbing to add ($)<input id="dCapex" type="number" min="0" step="500" value="0"></label></div>
+      <div><label>Months to fix and sell<input id="dMonths" type="number" min="1" max="36" step="1" value="6"></label></div>
+    </div>
+    <div class="controls"><button class="ghost" id="dReset">Clear</button>
+      <span class="where">Screening only. ARV, repairs and rent are your estimates; ARV should come from sold comps (about +/-5%).</span></div>
+    <div id="dOut"><div class="msg">Enter a price and ARV, or pick a property above.</div></div>
+
+    <h2 style="font-size:16px;margin:26px 0 10px">Properties with analyzer estimates</h2>
+    <div id="dTable"><div class="msg">Loading...</div></div>
+
+    <details class="dassume"><summary>Rules and assumptions used</summary>
+      <table><tbody>
+        <tr><td>Max bid</td><td>70% of ARV minus repairs</td></tr>
+        <tr><td>Buy-side closing cost</td><td>10% of purchase price (broker, origination, buy-down, title and similar)</td></tr>
+        <tr><td>Selling cost on resale</td><td>6% of sale price (listing plus buyer-broker incentive)</td></tr>
+        <tr><td>Profit target</td><td>greater of 10% of ARV and $20,000 (10% is the minimum)</td></tr>
+        <tr><td>Private-lender holding loan</td><td>lesser of 90% of price plus repairs and 70% of ARV; 10% interest; 2% points; taxes, insurance and $250 utilities each month while holding</td></tr>
+        <tr><td>Rental refinance</td><td>70% of ARV (30% down), 7.5%, 30 years, 2% cost</td></tr>
+        <tr><td>Rental expenses</td><td>8% vacancy + 10% management + 8% maintenance of rent; property tax 2% and insurance 1% of ARV per year</td></tr>
+        <tr><td>1% rule</td><td>monthly rent at least 1% of (purchase price + repairs); property must be tenant-livable after the repairs</td></tr>
+        <tr><td>Timing</td><td>if the profit target is already met, sell rather than hold</td></tr>
+        <tr><td>Not included</td><td>tax depreciation, cost segregation, appreciation and rent growth</td></tr>
+      </tbody></table>
+    </details>
+    <p class="note">These are your own criteria, not lender requirements, and this tab is a screening aid, not investment advice. Only a few tracked properties have ARV, repair and rent estimates; the rest need your inputs. The analyzer&rsquo;s own verdict (older 2% buy cost, 7% selling cost, 75% refinance) is shown for comparison.</p>
   </div>
 </div>
 
@@ -547,18 +601,135 @@
     }).catch(function(e){ showError('outTru','stampTru','Could not reach Supabase',String(e)); });
   }
 
+  /* ---------- DEAL ANALYSIS ---------- */
+  var DEALS=[];
+  var DA={maxBid:0.70,buyClose:0.10,sellCost:0.06,profitPct:0.10,profitMin:20000,
+    hmLtc:0.90,hmCap:0.70,hmRate:0.10,hmPoints:0.02,util:250,tax:0.02,ins:0.01,
+    leak:0.26,refiLtv:0.70,refiRate:0.075,term:30,refiCost:0.02,rule:0.01};
+  function m$(n){ if(n===null||n===undefined||isNaN(n))return '--'; var v=Math.round(Number(n)); return (v<0?'-':'')+'$'+Math.abs(v).toLocaleString('en-US'); }
+  function pmt(L,r,years){ var i=r/12,n=years*12; return L*i/(1-Math.pow(1+i,-n)); }
+  function num(id){ var v=document.getElementById(id).value; return v===''?null:Number(v); }
+  function cls(cf){ return cf>0.5?'positive':(cf<-0.5?'negative':'zero'); }
+  function dealCalc(ask,arv,rep,rent,capex,months){
+    var o={}; capex=capex||0; months=months||6;
+    o.maxBid=arv*DA.maxBid-rep;
+    o.buyClose=ask*DA.buyClose;
+    o.carry=arv*(DA.tax+DA.ins)/12+DA.util;
+    o.hmLoan=Math.min(DA.hmLtc*ask+rep,DA.hmCap*arv);
+    o.points=o.hmLoan*DA.hmPoints;
+    o.interestMo=o.hmLoan*DA.hmRate/12;
+    o.monthCost=o.carry+o.interestMo;
+    o.profit0=arv*(1-DA.sellCost)-ask-o.buyClose-rep-capex-o.points;
+    o.profit=o.profit0-o.monthCost*months;
+    o.target=Math.max(DA.profitPct*arv,DA.profitMin);
+    o.monthsToTarget=(o.profit0-o.target)/o.monthCost;
+    o.profitPctArv=o.profit/arv;
+    o.priceOk=ask<=o.maxBid;
+    o.flipOk=o.priceOk&&o.profit>=o.target;
+    o.rent1=DA.rule*(ask+rep);
+    o.allIn=ask+o.buyClose+rep+capex;
+    o.taxMo=arv*DA.tax/12; o.insMo=arv*DA.ins/12;
+    o.refiLoan=arv*DA.refiLtv;
+    o.pi=pmt(o.refiLoan,DA.refiRate,DA.term);
+    o.pitia=o.pi+o.taxMo+o.insMo;
+    o.beRefi=o.pitia/(1-DA.leak);
+    o.beFree=(o.taxMo+o.insMo)/(1-DA.leak);
+    o.cashLeft=o.allIn-o.refiLoan*(1-DA.refiCost);
+    if(rent!==null&&rent>0){
+      o.ratio=rent/(ask+rep); o.rule1=o.ratio>=DA.rule;
+      o.cfRefi=rent*(1-DA.leak)-o.pitia; o.cfFree=rent*(1-DA.leak)-o.taxMo-o.insMo;
+      o.dscr=rent/o.pitia;
+      o.payback=o.cfFree>0?o.allIn/o.cfFree/12:null;
+    }
+    if(o.flipOk) o.call='SELL after the fix: the profit target is already met';
+    else if(o.rule1&&o.cfRefi>=-0.5) o.call='HOLD as a rental: passes the 1% rule with non-negative cash flow';
+    else if(o.rule1) o.call='1% rule passes but cash flow is negative when refinanced: needs more rent, a lower price or a debt-free purchase';
+    else if(rent===null||!(rent>0)) o.call=o.priceOk?'Price is within the max bid but profit is below target; add a rent estimate to test a hold':'Over the max bid and below the profit target; add a rent estimate to test a hold';
+    else o.call='PASS: below the profit target and the rent is under the 1% rule';
+    return o;
+  }
+  function renderDeal(){
+    var ask=num('dAsk'),arv=num('dArv'),rep=num('dRep'),rent=num('dRent'),capex=num('dCapex')||0,months=num('dMonths')||6;
+    var out=document.getElementById('dOut');
+    if(!(ask>0)||!(arv>0)){ out.innerHTML='<div class="msg">Enter a price and ARV, or pick a property above.</div>'; return; }
+    rep=rep||0;
+    var o=dealCalc(ask,arv,rep,rent,capex,months);
+    var cf=function(v){ return '<span class="'+(v>0.5?'dpos':(v<-0.5?'dneg':''))+'">'+m$(v)+'</span>'; };
+    var li=[];
+    li.push('Max bid (70% of ARV minus repairs): <strong>'+m$(o.maxBid)+'</strong>; your price is '+(o.priceOk?'within it.':'<span class="dneg">'+m$(ask-o.maxBid)+' over it.</span>'));
+    li.push('Sell-now profit after '+months+' months: <strong>'+m$(o.profit)+'</strong> ('+(o.profitPctArv*100).toFixed(1)+'% of ARV) against a target of '+m$(o.target)+'. Each extra month costs about '+m$(o.monthCost)+'; the profit falls to the target after about '+(o.monthsToTarget>0?o.monthsToTarget.toFixed(1):'0')+' months.');
+    if(o.cfRefi!==undefined){
+      li.push('Rent '+m$(rent)+' is '+(o.ratio*100).toFixed(2)+'% of price + repairs; the 1% rule '+(o.rule1?'passes':'fails')+' (needs '+m$(o.rent1)+').');
+      li.push('Monthly cash flow with a 70%-of-ARV refinance: '+cf(o.cfRefi)+' ('+cls(o.cfRefi)+'), payment '+m$(o.pitia)+', DSCR '+o.dscr.toFixed(2)+'. Break-even rent '+m$(o.beRefi)+'.');
+      li.push('Debt-free: '+cf(o.cfFree)+' a month ('+cls(o.cfFree)+')'+(o.payback?', cash payback about '+o.payback.toFixed(1)+' years':'')+'. Break-even rent '+m$(o.beFree)+'.');
+    } else {
+      li.push('1% rent for this price + repairs: '+m$(o.rent1)+' a month. With a 70%-of-ARV refinance the break-even rent is '+m$(o.beRefi)+'; debt-free it is '+m$(o.beFree)+'. Add a rent estimate for cash flow.');
+    }
+    if(capex>0 && o.cfFree>0) li.push('Roof/HVAC/plumbing of '+m$(capex)+' adds about '+(capex/o.cfFree).toFixed(0)+' months to recover cash at the debt-free cash flow.');
+    li.push('Cash left in after a 70% refinance (2% cost): '+m$(o.cashLeft)+'.');
+    out.innerHTML='<div class="tiles">'+tile('Max bid',m$(o.maxBid))+tile('Sell-now profit',m$(o.profit),(o.profitPctArv*100).toFixed(1)+'% of ARV')+
+      tile('Profit target',m$(o.target))+tile('1% rent',m$(o.rent1))+
+      (o.cfRefi!==undefined?tile('Cash flow (refi)',m$(o.cfRefi),cls(o.cfRefi)):tile('Break-even rent',m$(o.beRefi),'refinanced'))+'</div>'+
+      '<div class="dverdict"><strong>'+esc(o.call)+'</strong><ul>'+li.map(function(x){return '<li>'+x+'</li>';}).join('')+'</ul></div>';
+  }
+  function renderDealTable(){
+    var el=document.getElementById('dTable');
+    var rows=DEALS.filter(function(r){ return r.arv_est!==null&&r.ask_price!==null; });
+    document.getElementById('cDeal').textContent=rows.length?(' '+rows.length):'';
+    if(!rows.length){ el.innerHTML='<div class="msg">No tracked property has an ARV estimate yet.</div>'; return; }
+    var body=rows.map(function(r){
+      var rent=(r.rent_est===null||r.rent_est===undefined)?null:Number(r.rent_est);
+      var o=dealCalc(Number(r.ask_price),Number(r.arv_est),Number(r.repair_used||0),rent,0,6);
+      var cfTxt=o.cfRefi!==undefined?m$(o.cfRefi)+' ('+cls(o.cfRefi)+')':'--';
+      return '<tr><td><span class="addr">'+esc(r.address)+'</span><div class="where">'+esc([r.city,r.county].filter(Boolean).join(', '))+' &middot; '+esc(r.source_table||'')+'</div></td>'+
+        '<td class="num">'+m$(r.ask_price)+'</td><td class="num">'+m$(r.arv_est)+'</td><td class="num">'+m$(r.repair_used)+'</td>'+
+        '<td class="num">'+m$(o.maxBid)+'</td><td class="num">'+m$(o.profit)+'</td><td class="num">'+cfTxt+'</td>'+
+        '<td>'+esc(o.call.split(':')[0])+'</td><td class="where">'+esc(r.verdict||'')+'</td></tr>'; }).join('');
+    el.innerHTML='<section class="county"><table><thead><tr><th>Property</th><th class="num">Price</th><th class="num">ARV</th><th class="num">Repairs</th>'+
+      '<th class="num">Max bid</th><th class="num">Profit (6 mo)</th><th class="num">Cash flow (refi)</th><th>Result</th><th>Analyzer</th></tr></thead><tbody>'+body+'</tbody></table></section>';
+  }
+  function fillPick(){
+    var sel=document.getElementById('dPick');
+    var list=DEALS.filter(function(r){ return r.ask_price!==null&&r.ask_price!==undefined; })
+      .sort(function(a,b){ return (b.arv_est!==null)-(a.arv_est!==null)||String(a.address).localeCompare(String(b.address)); });
+    sel.innerHTML='<option value="">Choose a property...</option>'+list.map(function(r){
+      return '<option value="'+esc(r.id)+'">'+esc(r.address||'(no address)')+' - '+m$(r.ask_price)+(r.arv_est!==null?' (has estimates)':'')+'</option>'; }).join('');
+  }
+  function loadDeals(){
+    q('deal_scored','select=id,source_table,address,city,county,ask_price,arv_est,repair_used,rent_est,verdict&order=id&limit=2000')
+      .then(function(res){
+        if(!res.ok) throw new Error('HTTP '+res.status+' '+res.text.slice(0,120));
+        DEALS=JSON.parse(res.text); fillPick(); renderDealTable();
+      }).catch(function(e){
+        document.getElementById('dTable').innerHTML='<div class="msg"><strong>Could not load analyzer data</strong><br><code>'+esc(String(e))+'</code></div>';
+        document.getElementById('dPick').innerHTML='<option value="">Properties unavailable; enter values below</option>';
+      });
+  }
+  ['dAsk','dArv','dRep','dRent','dCapex','dMonths'].forEach(function(id){
+    document.getElementById(id).addEventListener('input',renderDeal); });
+  document.getElementById('dPick').addEventListener('change',function(){
+    var id=this.value, r=null; DEALS.forEach(function(x){ if(String(x.id)===id) r=x; });
+    if(!r) return;
+    var set=function(k,v){ document.getElementById(k).value=(v===null||v===undefined)?'':Math.round(Number(v)*100)/100; };
+    set('dAsk',r.ask_price); set('dArv',r.arv_est); set('dRep',r.repair_used); set('dRent',r.rent_est); renderDeal();
+  });
+  document.getElementById('dReset').addEventListener('click',function(){
+    ['dAsk','dArv','dRep','dRent'].forEach(function(k){ document.getElementById(k).value=''; });
+    document.getElementById('dCapex').value='0'; document.getElementById('dMonths').value='6';
+    document.getElementById('dPick').value=''; renderDeal(); });
+
   /* ---------- wiring ---------- */
   function selectTab(which){
-    var m={land:'tabLand',auc:'tabAuc',tax:'tabTax',tru:'tabTru'};
-    var p={land:'paneLand',auc:'paneAuc',tax:'paneTax',tru:'paneTru'};
+    var m={land:'tabLand',auc:'tabAuc',tax:'tabTax',tru:'tabTru',deal:'tabDeal'};
+    var p={land:'paneLand',auc:'paneAuc',tax:'paneTax',tru:'paneTru',deal:'paneDeal'};
     Object.keys(m).forEach(function(k){
       document.getElementById(m[k]).setAttribute('aria-selected',k===which?'true':'false');
       document.getElementById(p[k]).className=(k===which)?'':'hide';
     });
     try{ localStorage.setItem('ls_tab',which); }catch(e){}
   }
-  ['land','auc','tax','tru'].forEach(function(k){
-    var id={land:'tabLand',auc:'tabAuc',tax:'tabTax',tru:'tabTru'}[k];
+  ['land','auc','tax','tru','deal'].forEach(function(k){
+    var id={land:'tabLand',auc:'tabAuc',tax:'tabTax',tru:'tabTru',deal:'tabDeal'}[k];
     document.getElementById(id).addEventListener('click',function(){selectTab(k);});
   });
 
@@ -580,8 +751,8 @@
   document.getElementById('refreshTru').addEventListener('click',loadTru);
 
   try{ var s=localStorage.getItem('ls_tab');
-    if(s==='auc'||s==='tax'||s==='tru')selectTab(s); }catch(e){}
-  loadLand(); loadAuc(); loadTax(); loadTru();
+    if(s==='auc'||s==='tax'||s==='tru'||s==='deal')selectTab(s); }catch(e){}
+  loadLand(); loadAuc(); loadTax(); loadTru(); loadDeals();
 
   /* ---------- LEAD FORM ---------- */
   document.getElementById('leadForm').addEventListener('submit', function(ev){
