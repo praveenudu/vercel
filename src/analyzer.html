@@ -354,7 +354,7 @@ for(var i=0;i<sets.length;i++){
 var st=sets[i],use=pickSet(st[1],sf);
 if(use.length<3)continue;
 var res=build(use,sf,st[2],st[3]);res.method=st[0];res.basis=use.length+' '+st[4]+(sf?', median $'+Math.round(res.ppsf)+'/sq ft':', median price (no sq ft entered)');
-res.conf=use.length>=5?st[5]:st[6];if(st[0]!=='sold'&&use.length<5)res.conf='Low';return res;}
+res.conf=use.length>=5?st[5]:st[6];if(st[0]!=='sold'&&use.length<5)res.conf='Low';if(!sf)res.conf='Low';return res;}
 var all=soldRows.concat(COMPS.map(function(r){return {price:Number(r.last_list_price),sqft:Number(r.sqft),label:r.address+', '+r.city,when:'sold '+r.sold_date};}),listRows(function(){return true;}));
 var use2=pickSet(all,sf);
 if(!use2.length)return null;
@@ -393,9 +393,9 @@ syncInputs();render();
 out.textContent='';
 var big=el('div',null,'arvbig');big.textContent='ARV '+usd(base*(1+lp))+'  ';var cf=el('span','('+r.conf+' confidence)','tag need');big.appendChild(cf);out.appendChild(big);
 out.appendChild(el('div','Range '+usd(r.low*(1+lp))+' to '+usd(r.high*(1+lp))+' (comp value '+usd(base)+', plus or minus '+Math.round(r.band*100)+'%)','arvsub'));
-out.appendChild(el('div','Based on '+r.basis+(r.adj?'. Sold comps show last asking price, adjusted '+Math.round(r.adj*100)+'% toward closing price':'')+'.','arvsub'));
+out.appendChild(el('div',(r.method==='region'?'':'Based on ')+r.basis.replace(/\.$/,'')+(r.adj?'. Sold comps show last asking price, adjusted '+Math.round(r.adj*100)+'% toward closing price':'')+'.','arvsub'));
 out.appendChild(el('div','Location adjustment '+(lp>=0?'+':'')+Math.round(lp*100)+'% applied through the ARV adjuster field below. Repairs '+usd(S.repair_budget)+' ('+ARV.cond+(ARV.sqft?'':', sq ft estimated from comps')+').','arvsub'));
-if(!ARV.sqft)out.appendChild(el('div','Enter the sq ft above for a sharper number.','arvsub'));
+if(!ARV.sqft)out.appendChild(el('div','No sq ft yet, so this uses the middle price of all comps and runs high or low depending on house size. Enter the sq ft above to size-match comps.','arvsub'));
 if(usedBase==='deal'||ARV.src==='user'){var note=usedBase==='deal'?'The ARV field currently uses your saved deal estimate ('+usd(S.arv_base)+'). ':'The ARV field was typed by hand. ';out.appendChild(el('div',note+'Comps say '+usd(base)+'.','arvsub'));var b=el('button','Use the comps ARV','ghost arvbtn');b.type='button';b.addEventListener('click',function(){ARV.src='comps';arvRecalc();});out.appendChild(b);}
 var dt=document.createElement('details');dt.appendChild(el('summary','Comps used ('+r.comps.length+(r.n>r.comps.length?' of '+r.n:'')+')'));
 var t=document.createElement('table');var hr=document.createElement('tr');['Property','Price','Sq ft','$/sq ft','Status'].forEach(function(h){hr.appendChild(el('th',h));});t.appendChild(hr);
