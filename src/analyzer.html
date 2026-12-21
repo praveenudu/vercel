@@ -56,7 +56,7 @@ tbody tr{cursor:pointer}tbody tr:hover{background:#f2f8f4}
 .err{color:var(--fail)}
 .pill{display:inline-block;padding:3px 9px;border:1px solid var(--line);border-radius:99px;font-size:13px;cursor:pointer;background:#fff}
 .pill:hover{border-color:var(--accent)}
-.arvout{margin-top:12px;font-size:14px}.arvbig{font-size:22px;font-weight:700}.arvsub{color:#6b6a66;font-size:13px;margin:2px 0}.arvbtn{margin:6px 0}
+.arvout{margin-top:12px;font-size:14px}.arvbig{font-size:22px;font-weight:700}.arvsub{color:#6b6a66;font-size:13px;margin:2px 0}.arvbtn{margin:6px 0}.bidtbl{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}.bidtbl th,.bidtbl td{text-align:left;padding:4px 8px 4px 0;border-bottom:1px solid var(--line)}.bidtbl tr.best td{font-weight:700}.bidtbl .neg{color:#b3261e}.bidtbl .pos{color:#1b7a3a}.bidrng{margin-top:8px;font-size:15px;font-weight:600}
 #arvCard details{margin-top:8px}#arvCard table{font-size:12px}#arvCard td,#arvCard th{padding:4px 8px}
 </style>
 </head>
@@ -81,13 +81,22 @@ tbody tr{cursor:pointer}tbody tr:hover{background:#f2f8f4}
 <div class="row" style="margin-top:10px" id="presets"></div>
 </div>
 <div class="card" id="arvCard">
-<h2>ARV estimate (comps for this ZIP / area)</h2>
+<h2>Property details and ARV estimate (comps for this ZIP / area)</h2><div class="msg" id="pdNote"></div>
 <div class="fields">
-<div><label>Sq ft</label><input type="text" id="arvSqft" inputmode="numeric" placeholder="Living area"></div>
+<div><label>Sq ft</label><input type="text" id="arvSqft" inputmode="numeric" placeholder="Living area"></div><div><label>Beds</label><input type="text" id="pdBeds" inputmode="numeric" placeholder="Bedrooms"></div><div><label>Baths</label><input type="text" id="pdBaths" inputmode="decimal" placeholder="Bathrooms"></div>
 <div><label>Condition (sets repairs)</label><select id="arvCond"><option value="light">Light - $15 / sq ft</option><option value="medium" selected>Medium - $30 / sq ft</option><option value="high">Heavy - $50 / sq ft</option></select></div>
 <div style="grid-column:1/-1"><label>Location of the property</label><select id="arvLoc"></select></div>
 </div>
 <div class="arvout" id="arvOut">Pick a property, or enter a ZIP or city below.</div>
+</div>
+<div class="card" id="bidCard">
+<h2>Purchase price range (auction bids)</h2>
+<div class="fields">
+<div><label>Low: opening / minimum bid</label><input type="text" id="bidLow" inputmode="decimal"></div>
+<div><label>High: how far bidding went</label><input type="text" id="bidHigh" inputmode="decimal"></div>
+<div><label>Price used in the analysis</label><select id="bidPick"><option value="low">Low (best profit)</option><option value="mid">Middle</option><option value="high">High (lowest profit)</option><option value="custom">Typed purchase price</option></select></div>
+</div>
+<div class="arvout" id="bidOut">Pick a property, or enter a low and high price.</div>
 </div>
 <div class="grid">
 <div>
@@ -145,7 +154,7 @@ mao_low_pct:0.70,mao_high_pct:0.75,loan_pct_purchase:0.90,max_ltv_arv:0.70,inter
 tax_pct:0.02,insurance_pct:0.01,utilities_month:250,buy_closing_pct:0.10,sell_cost_pct:0.06,refi_ltv:0.75,refi_rate:0.075,
 refi_term_years:30,refi_cost_pct:0.02,vacancy_pct:0.08,mgmt_pct:0.10,maint_pct:0.08,min_profit_usd:20000,min_dscr:1.1,rent_rule:0.01};
 var META={address:'',city:'',zip:'',strategy:'undecided',stage:'reviewing',next_action:'',next_action_date:'',notes:''};
-var S={},M={},HIDDEN={},cur=null,prop=null;
+var S={},M={},HIDDEN={},cur=null,prop=null;var BID={low:null,high:null,sel:'mid',src:'',n:0};
 function $(id){return document.getElementById(id);}
 function z(x){return Number(x)||0;}
 function nn(x){return (x===null||x===undefined||x==='')?null:Number(x);}
@@ -192,7 +201,7 @@ var f=el('div',null,'fields');
 g[1].forEach(function(x){
 var w=el('div');var l=el('label',x[1]);var i=document.createElement('input');i.type='text';i.setAttribute('data-k',x[0]);i.setAttribute('inputmode','decimal');
 if(x[2]==='text')i.removeAttribute('inputmode');
-i.addEventListener('input',function(){S[x[0]]=parseIn(i.value,x[2]);if(x[0]==='arv_base'){ARV.src='user';}if(x[0]==='repair_budget'){ARV.repTouched=true;}render();});
+i.addEventListener('input',function(){S[x[0]]=parseIn(i.value,x[2]);if(x[0]==='arv_base'){ARV.src='user';}if(x[0]==='repair_budget'){ARV.repTouched=true;}if(x[0]==='purchase_price'){BID.sel='custom';if($('bidPick'))$('bidPick').value='custom';}render();});
 i.addEventListener('blur',function(){i.value=fmtIn(S[x[0]],x[2]);});
 w.appendChild(l);w.appendChild(i);f.appendChild(w);
 });
@@ -207,7 +216,7 @@ document.addEventListener('input',function(e){var k=e.target.getAttribute&&e.tar
 function row(k,v,cls){return '<div'+(cls?' class="'+cls+'"':'')+'>'+k+'</div><div'+(cls?' class="'+cls+'"':'')+'>'+v+'</div>';}
 function chk(ok,txt){return '<li><span class="'+(ok?'ok':'no')+'">'+(ok?'&#10003;':'&#10007;')+'</span> '+txt+'</li>';}
 function render(){
-var c=calc(S);cur=c;
+var c=calc(S);cur=c;try{bidRender();}catch(e){}
 var cls=c.verdict.indexOf('PASS')===0?'pass':c.verdict==='FAIL'?'fail':'need';
 var h='<div class="verdict '+cls+'">'+c.verdict+'</div>';
 if(c.verdict==='Need price and ARV'){h+='<div class="msg">Enter an asking price (or offer) and an ARV to see the analysis.</div>';$('results').innerHTML=h;return;}
@@ -234,7 +243,7 @@ return t?JSON.parse(t):null;
 function reset(){
 S=Object.assign({},DEFAULTS);M=Object.assign({},META);HIDDEN={};prop=null;
 $('staticCard').style.display='none';
-arvReset();
+arvReset();bidReset();
 }
 function applyAssumptions(a){
 if(!a)return;
@@ -256,7 +265,7 @@ reset();prop=p;HIDDEN={deal_analysis_id:p.id,county:p.county,beds:p.beds,baths:p
 M.address=p.address||'';M.city=p.city||'';M.zip=p.zip||'';
 S.ask_price=nn(p.ask_price);S.arv_base=nn(p.arv_est);S.rent_monthly=nn(p.rent_est);
 var lv=(p.repair_level||'medium').toLowerCase();var rb=nn(p['repair_'+lv]);if(rb==null)rb=nn(p.repair_medium);S.repair_budget=rb;
-showStatic(p);$('hits').textContent='';syncInputs();render();arvOnPick(p);
+showStatic(p);$('hits').textContent='';syncInputs();render();arvOnPick(p);bidOnPick(p);
 }
 var tm=null;
 $('q').addEventListener('input',function(){
@@ -313,14 +322,19 @@ reset();
 Object.keys(TYPE).forEach(function(k){S[k]=d[k]===undefined?null:d[k];if(TYPE[k]!=='text'&&S[k]!==null)S[k]=Number(S[k]);});
 Object.keys(META).forEach(function(k){M[k]=d[k]==null?'':d[k];});M.id=d.id;
 HIDDEN={deal_analysis_id:d.deal_analysis_id,county:d.county,beds:d.beds,baths:d.baths,sqft:d.sqft,listing_url:d.listing_url};
-syncInputs();render();ARV.src='user';ARV.repTouched=true;ARV.sqft=nn(d.sqft);$('arvSqft').value=ARV.sqft?String(ARV.sqft):'';arvRecalc();window.scrollTo({top:0,behavior:'smooth'});
+syncInputs();render();ARV.src='user';ARV.repTouched=true;ARV.sqft=nn(d.sqft);$('arvSqft').value=ARV.sqft?String(ARV.sqft):'';$('pdBeds').value=d.beds==null?'':String(d.beds);$('pdBaths').value=d.baths==null?'':String(d.baths);BID.sel='custom';$('bidPick').value='custom';arvRecalc();bidRender();window.scrollTo({top:0,behavior:'smooth'});
 $('saveMsg').textContent='Editing a saved deal. Press Save to update it.';
 }
 /* ---- search display helpers ---- */
 function dedupeHits(res){var best={};res.forEach(function(p){var k=String(p.address||'').toLowerCase().replace(/\s+/g,' ').trim()+'|'+String(p.city||'').toLowerCase();if(!best[k]||Number(p.id)>Number(best[k].id))best[k]=p;});return Object.keys(best).map(function(k){return best[k];});}
 function hitTitle(p){var t=p.address||'',lc=t.toLowerCase();if(p.city&&lc.indexOf(String(p.city).toLowerCase())<0)t+=', '+p.city;if(p.zip&&t.indexOf(p.zip)<0)t+=' '+p.zip;return t;}
 /* ---- ARV estimate from comps ---- */
-var COMPS=[],LISTS=[];
+var COMPS=[],LISTS=[],BIDS=[];
+var ABBR={drive:'dr',street:'st',road:'rd',avenue:'ave',lane:'ln',court:'ct',circle:'cir',boulevard:'blvd',trail:'trl',place:'pl',cove:'cv',parkway:'pkwy',highway:'hwy',north:'n',south:'s',east:'e',west:'w'};
+function normStreet(a){a=String(a||'').toLowerCase().split(',')[0].replace(/[.#]/g,' ');return a.split(/\s+/).filter(Boolean).map(function(w){return ABBR[w]||w;}).join(' ');}
+function pickBy(rows,addr,zip,key){var k=normStreet(addr),z5=String(zip||'').slice(0,5);var m=rows.filter(function(r){return normStreet(r[key])===k&&k;});if(!m.length)return null;var sz=m.filter(function(r){return String(r.zip||'').slice(0,5)===z5;});return sz[0]||m[0];}
+function listFor(addr,zip){return pickBy(LISTS,addr,zip,'address');}
+function bidFor(addr,zip){return pickBy(BIDS,addr,zip,'street_key');}
 var LOC=[['std','Standard suburb',0],['premium','Well-kept, managed community',0.03],['corner','Corner lot',-0.02],['commercial','Near commercial / mixed use',-0.05],['distressed','Poorly managed / distressed community',-0.10]];
 var RATE={light:15,medium:30,high:50};
 var CLOSE_ADJ=-0.03;
@@ -332,7 +346,8 @@ async function loadComps(){
 var h={apikey:KEY,Authorization:'Bearer '+KEY};
 try{var a=await fetch(URL_+'/rest/v1/vrm_reo_comps?select=address,city,last_list_price,sold_date,beds,baths,sqft&limit=1000',{headers:h});COMPS=a.ok?await a.json():[];}catch(e){}
 try{var b=await fetch(URL_+'/rest/v1/reo_listings?select=address,city,zip,county,price_usd,beds,baths,sqft,status&price_usd=gt.0&limit=2000',{headers:h});LISTS=b.ok?await b.json():[];}catch(e){}
-arvRecalc();
+try{var c=await fetch(URL_+'/rest/v1/auction_bid_history?select=street_key,city,zip,opening_bid,high_bid_seen,last_price,last_price_type,snapshots,status,last_timing,bid_vs_opening_x&limit=1000',{headers:h});BIDS=c.ok?await c.json():[];}catch(e){}
+arvRecalc();if(prop)bidOnPick(prop);
 }
 function pickSet(rows,sf){ // rows: {price,sqft,label,when}; prefer size-matched comps
 var pool=rows.filter(function(r){return r.price>0&&r.sqft>300;});
@@ -368,6 +383,9 @@ return {arv:v,low:v*(1-band),high:v*(1+band),band:band,adj:adj,ppsf:ppsf,n:use.l
 }
 function locPct(){var k=ARV.loc;for(var i=0;i<LOC.length;i++)if(LOC[i][0]===k)return LOC[i][2];return 0;}
 function arvOnPick(p){
+var lf=listFor(p.address,p.zip)||{};if(!nn(p.sqft)&&nn(lf.sqft)){p=Object.assign({},p,{sqft:lf.sqft});}
+var bd=nn(p.beds)!==null?p.beds:lf.beds,ba=nn(p.baths)!==null?p.baths:lf.baths;HIDDEN.beds=bd==null?null:bd;HIDDEN.baths=ba==null?null:ba;$('pdBeds').value=bd==null?'':String(bd);$('pdBaths').value=ba==null?'':String(ba);
+$('pdNote').textContent=(nn(prop&&prop.sqft)===null&&nn(lf.sqft)?'Sq ft, beds and baths filled from the REO listing data. ':'')+((!nn(p.sqft))?'No sq ft on file. Enter it for a sharper ARV and repair estimate.':'');
 ARV.sqft=nn(p.sqft);ARV.cond=String(p.repair_level||'medium').toLowerCase();if(!RATE[ARV.cond])ARV.cond='medium';
 ARV.src=nn(p.arv_est)!==null?'deal':null;ARV.repTouched=false;
 $('arvSqft').value=ARV.sqft?String(ARV.sqft):'';$('arvCond').value=ARV.cond;
@@ -407,6 +425,47 @@ $('arvSqft').addEventListener('input',function(){var v=parseIn(this.value,'num')
 $('arvCond').addEventListener('change',function(){ARV.cond=this.value;ARV.repTouched=false;arvRecalc();});
 $('arvLoc').addEventListener('change',function(){ARV.loc=this.value;S.arv_adjust_pct=locPct();syncInputs();arvRecalc();});
 var arvTm=null;
+/* ---- purchase price range (auction bids) ---- */
+var TYPICAL_X=1.8; // median final-bid / opening-bid in tracked auctions
+function bidReset(){BID={low:null,high:null,sel:'mid',src:'',n:0};if($('bidPick'))$('bidPick').value='mid';if($('bidLow'))$('bidLow').value='';if($('bidHigh'))$('bidHigh').value='';if($('pdBeds'))$('pdBeds').value='';if($('pdBaths'))$('pdBaths').value='';if($('pdNote'))$('pdNote').textContent='';if($('bidOut'))$('bidOut').textContent='Pick a property, or enter a low and high price.';}
+function bidPrice(which){var l=BID.low,h=BID.high;if(l==null&&h==null)return null;if(l==null)l=h;if(h==null)h=l;if(which==='low')return Math.min(l,h);if(which==='high')return Math.max(l,h);return Math.round((l+h)/2/500)*500;}
+function bidOnPick(p){
+var b=bidFor(p.address,p.zip),ask=nn(p.ask_price),open=b?nn(b.opening_bid):null;
+if(b&&open&&open>1){
+BID.low=open;
+if(nn(b.high_bid_seen)&&nn(b.high_bid_seen)>open){BID.high=nn(b.high_bid_seen);BID.src='Opening bid '+usd(open)+'. Highest bid seen so far '+usd(BID.high)+' ('+(b.snapshots||'?')+' snapshots of the auction'+(b.last_timing?', '+b.last_timing:'')+').';}
+else{BID.high=Math.round(open*TYPICAL_X/500)*500;BID.src='Opening bid '+usd(open)+'. No higher bid recorded yet, so the high is the typical final bid in your tracked auctions (about '+TYPICAL_X+'x the opening bid; the middle half ended between 1.2x and 2.6x).';}
+BID.n=1;BID.sel='mid';
+}else if(ask){BID.low=Math.round(ask*0.9/500)*500;BID.high=ask;BID.src='Not an auction with bid history. Range is the asking price down 10% to the asking price.';BID.sel='high';BID.n=0;}
+else{bidRender();return;}
+$('bidPick').value=BID.sel;$('bidLow').value=fmtIn(BID.low,'usd');$('bidHigh').value=fmtIn(BID.high,'usd');
+bidApply();
+}
+function bidApply(){var pr=BID.sel==='custom'?null:bidPrice(BID.sel);if(pr!=null){S.purchase_price=pr;syncInputs();}render();}
+function bidRender(){
+var out=$('bidOut');if(!out)return;
+var lo=bidPrice('low'),hi=bidPrice('high');
+if(lo==null){out.textContent='Pick a property, or enter a low and high price.';return;}
+out.textContent='';
+var arvOk=calc(S).arv>0;
+out.appendChild(el('div',BID.src||'Range entered by hand.','arvsub'));
+if(!arvOk){out.appendChild(el('div','ARV is needed to show profit.','arvsub'));return;}
+var rows=[['Low price (best case)',lo],['Middle',bidPrice('mid')],['High price (worst case)',hi]].map(function(r){var c=calc(Object.assign({},S,{purchase_price:r[1]}));return {n:r[0],price:r[1],c:c};});
+var best=Math.max.apply(null,rows.map(function(r){return r.c.profit;})),worst=Math.min.apply(null,rows.map(function(r){return r.c.profit;}));
+out.appendChild(el('div','Net profit from '+usd(worst)+' (at '+usd(hi)+') to '+usd(best)+' (at '+usd(lo)+')','bidrng'));
+var t=document.createElement('table');t.className='bidtbl';var hr=document.createElement('tr');['Scenario','Purchase price','Net profit','Return','Result'].forEach(function(h){hr.appendChild(el('th',h));});t.appendChild(hr);
+rows.forEach(function(r){var tr=document.createElement('tr');if(r.c.profit===best)tr.className='best';tr.appendChild(el('td',r.n));tr.appendChild(el('td',usd(r.price)));tr.appendChild(el('td',usd(r.c.profit),r.c.profit<0?'neg':'pos'));tr.appendChild(el('td',pc(r.c.pp)));tr.appendChild(el('td',r.c.verdict));t.appendChild(tr);});
+out.appendChild(t);
+var mf=maxPrice(S,'flip');if(mf!=null)out.appendChild(el('div','The flip rules pass up to a purchase price of '+usd(mf)+(mf<lo?', below even the low price.':mf>=hi?', above the whole range.':', inside the range.'),'arvsub'));
+}
+$('bidLow').addEventListener('input',function(){BID.low=parseIn(this.value,'usd');bidApply();});
+$('bidHigh').addEventListener('input',function(){BID.high=parseIn(this.value,'usd');bidApply();});
+$('bidPick').addEventListener('change',function(){BID.sel=this.value;bidApply();});
+$('pdBeds').addEventListener('input',function(){var v=parseIn(this.value,'num');HIDDEN.beds=v;});
+$('pdBaths').addEventListener('input',function(){var v=parseIn(this.value,'num');HIDDEN.baths=v;});
+var adTm=null;
+document.addEventListener('input',function(e){var k=e.target.getAttribute&&e.target.getAttribute('data-m');if(k==='address'&&!prop){clearTimeout(adTm);adTm=setTimeout(function(){var a=M.address;if(!a)return;var lf=listFor(a,M.zip);if(lf){if(!$('pdBeds').value&&lf.beds!=null){$('pdBeds').value=lf.beds;HIDDEN.beds=Number(lf.beds);}if(!$('pdBaths').value&&lf.baths!=null){$('pdBaths').value=lf.baths;HIDDEN.baths=Number(lf.baths);}if(!ARV.sqft&&nn(lf.sqft)){ARV.sqft=Number(lf.sqft);$('arvSqft').value=String(ARV.sqft);HIDDEN.sqft=ARV.sqft;arvRecalc();}}if(BID.low==null&&BID.high==null){var b=bidFor(a,M.zip);if(b)bidOnPick({address:a,zip:M.zip,ask_price:S.ask_price});}},600);}});
+
 document.addEventListener('input',function(e){var k=e.target.getAttribute&&e.target.getAttribute('data-m');if(k==='zip'||k==='city'){clearTimeout(arvTm);arvTm=setTimeout(arvRecalc,300);}});
 (async function init(){
 buildFields();loadComps();
