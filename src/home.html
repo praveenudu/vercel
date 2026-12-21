@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Land Steal</title></head>
+<body>
+<script>
+(function(){
+  function fallback(){ location.replace('/src/index.html'); }
+  fetch('/src/index.html').then(function(r){ if(!r.ok) throw 0; return r.text(); }).then(function(t){
+    var tab='<button id="tabCom" role="tab" aria-selected="false" onclick="location.href=\'/commercial\'">Commercial / Flex</button>'+'<button id="tabDeals" role="tab" aria-selected="false" onclick="location.href=\'/deals\'">Deals</button>'+'<button id="tabBids" role="tab" aria-selected="false" onclick="location.href=\'/bids\'">Bid History</button>'+'<button id="tabStorage" role="tab" aria-selected="false" onclick="location.href=\'/storage\'">Storage</button>'+'<button id="tabMarket" role="tab" aria-selected="false" onclick="location.href=\'/market\'">Market</button>'+'<button id="tabAnalyzer" role="tab" aria-selected="false" onclick="location.href=\'/analyzer\'">Deal Analyzer</button>';
+    var out=t.replace(/(<button id="tabReo"[\s\S]*?<\/button>)/, '$1\n    '+tab);
+    if(out===t) out=t.replace(/(<div class="tabs"[^>]*>)/, '$1'+tab);
+    document.open(); document.write(out); document.close();
+  }).catch(fallback);
+})();
+</script>
+<noscript><meta http-equiv="refresh" content="0;url=/src/index.html"></noscript>
+</body></html>
+

@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Land Steal</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page:#f9f9f7; --surface:#fcfcfb;
+    --ink:#0b0b0b; --ink-2:#52514e; --muted:#898781;
+    --grid:#e1e0d9; --border:rgba(11,11,11,0.10);
+    --bar:#2a78d6; --bar-track:#cde2fb;
+    --chip:rgba(11,11,11,0.05);
+    --good:#006300; --flag:#2a78d6; --warn:#d03b3b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --page:#0d0d0d; --surface:#1a1a19;
+      --ink:#ffffff; --ink-2:#c3c2b7; --muted:#898781;
+      --grid:#2c2c2a; --border:rgba(255,255,255,0.10);
+      --bar:#3987e5; --bar-track:#184f95;
+      --chip:rgba(255,255,255,0.07);
+      --good:#0ca30c; --flag:#3987e5; --warn:#e66767;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page:#0d0d0d; --surface:#1a1a19;
+    --ink:#ffffff; --ink-2:#c3c2b7; --muted:#898781;
+    --grid:#2c2c2a; --border:rgba(255,255,255,0.10);
+    --bar:#3987e5; --bar-track:#184f95;
+    --chip:rgba(255,255,255,0.07);
+    --good:#0ca30c; --flag:#3987e5; --warn:#e66767;
+  }
+
+  * { box-sizing:border-box; }
+  html,body { margin:0; padding:0; }
+  body {
+    background:var(--page); color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+    font-size:15px; line-height:1.45; -webkit-font-smoothing:antialiased;
+  }
+  .wrap { max-width:1080px; margin:0 auto; padding:32px 16px 64px; }
+
+  header { margin-bottom:20px; }
+  h1 { font-size:26px; letter-spacing:-0.01em; margin:0 0 4px; }
+  .sub { color:var(--ink-2); font-size:14px; margin:0; }
+
+  /* per-feed freshness strip: shows the real data date of every category
+     at a glance, so a stale feed is visible without opening its tab */
+  .freshbar { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0 20px; }
+  .freshbar .f {
+    background:var(--surface); border:1px solid var(--border); border-radius:8px;
+    padding:7px 11px; font-size:12.5px; color:var(--ink-2); font-variant-numeric:tabular-nums;
+  }
+  .freshbar .f b { color:var(--ink); font-weight:500; }
+  .freshbar .f.stale { border-color:var(--warn); color:var(--warn); }
+  .freshbar .f.stale b { color:var(--warn); }
+  .freshbar .f.pending { opacity:0.55; }
+
+  .tabs { display:flex; gap:2px; border-bottom:1px solid var(--grid); margin:22px 0 20px; flex-wrap:wrap; }
+  .tabs button {
+    font:inherit; font-size:14px; padding:10px 15px; border:0; cursor:pointer;
+    background:transparent; color:var(--ink-2);
+    border-bottom:2px solid transparent; margin-bottom:-1px; white-space:nowrap;
+  }
+  .tabs button[aria-selected="true"] { color:var(--ink); border-bottom-color:var(--bar); font-weight:500; }
+  .tabs .count { color:var(--muted); font-size:12px; margin-left:6px; font-variant-numeric:tabular-nums; }
+
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin:0 0 20px; }
+  .tile { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:14px 16px; }
+  .tile .label { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:0.04em; }
+  .tile .value { font-size:24px; margin-top:2px; }
+  .tile .value small { font-size:13px; color:var(--ink-2); }
+
+  .controls { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:18px; }
+  .seg { display:inline-flex; border:1px solid var(--border); border-radius:8px; overflow:hidden; background:var(--surface); }
+  .seg button { font:inherit; font-size:13px; padding:7px 13px; border:0; background:transparent; color:var(--ink-2); cursor:pointer; }
+  .seg button[aria-pressed="true"] { background:var(--bar); color:#fff; }
+  .ghost { font:inherit; font-size:13px; padding:7px 13px; cursor:pointer; background:var(--surface); color:var(--ink-2); border:1px solid var(--border); border-radius:8px; }
+
+  section.county { background:var(--surface); border:1px solid var(--border); border-radius:12px; margin-bottom:18px; overflow:hidden; }
+  .county-head { display:flex; justify-content:space-between; align-items:baseline; gap:12px; padding:14px 16px; border-bottom:1px solid var(--grid); }
+  .county-head h2 { font-size:16px; margin:0; }
+  .county-head .meta { font-size:12px; color:var(--muted); }
+
+  table { width:100%; border-collapse:collapse; }
+  th,td { text-align:left; padding:10px 12px; font-size:14px; vertical-align:middle; }
+  th { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:0.04em; font-weight:600; }
+  td.num,th.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  tbody tr { border-top:1px solid var(--grid); }
+  tbody tr:hover { background:var(--chip); }
+  .rank { color:var(--muted); font-variant-numeric:tabular-nums; width:28px; }
+  .addr { font-weight:500; }
+  .addr a { color:inherit; text-decoration:none; }
+  .addr a:hover { text-decoration:underline; }
+  .where { color:var(--ink-2); font-size:12.5px; }
+  .where.stale { color:var(--warn); font-weight:500; }
+  .chip { display:inline-block; font-size:11px; padding:2px 7px; border-radius:999px; background:var(--chip); color:var(--ink-2); margin-left:6px; white-space:nowrap; }
+  .chip.drop { color:var(--good); }
+  .chip.firm { color:#fff; background:var(--flag); font-weight:500; }
+  .chip.soon { color:var(--good); font-weight:500; }
+  .chip.days { color:var(--warn); font-weight:500; }
+  .chip.hud { color:#fff; background:#4a3aa7; font-weight:500; }
+  .chip.vrm { color:#fff; background:#eb6834; font-weight:500; }
+
+  .bar-cell { width:130px; }
+  .track { height:6px; border-radius:3px; background:var(--bar-track); overflow:hidden; }
+  .fill { height:6px; border-radius:3px; background:var(--bar); }
+
+  .note { color:var(--muted); font-size:12.5px; margin-top:18px; }
+  .callout { background:var(--surface); border:1px solid var(--border); border-left:3px solid var(--bar); border-radius:8px; padding:12px 14px; margin-bottom:18px; font-size:13.5px; color:var(--ink-2); }
+  .callout strong { color:var(--ink); }
+  .msg { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:20px; color:var(--ink-2); }
+  .msg code { display:inline-block; margin-top:6px; font-size:12.5px; color:var(--muted); word-break:break-all; }
+  .hide { display:none; }
+  .srcs { font-size:12.5px; color:var(--ink-2); line-height:1.7; }
+  .srcs a, .cal a { color:var(--flag); }
+
+  .cal { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; margin-bottom:18px; }
+  .cal .card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:14px 16px; }
+  .cal .card h3 { font-size:14px; margin:0 0 6px; }
+  .cal .card p { margin:0 0 6px; font-size:12.5px; color:var(--ink-2); line-height:1.5; }
+  .cal .card .loc { color:var(--muted); }
+  .dates { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:18px; }
+  .dates .d { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:8px 12px; font-size:13px; font-variant-numeric:tabular-nums; }
+  .dates .d.next { border-color:var(--bar); color:var(--ink); font-weight:500; }
+  .dates .d small { display:block; color:var(--muted); font-size:11px; }
+
+  @media (max-width:640px) {
+    .bar-cell, th.bar-cell, .col-type, th.col-type, .col-mkt, th.col-mkt { display:none; }
+    .wrap { padding-top:22px; }
+  }
+
+  .leadbox { background:var(--surface); border:1px solid var(--border); border-left:3px solid var(--bar); border-radius:12px; padding:18px 20px; margin-bottom:22px; }
+  .leadbox h2 { font-size:16px; margin:0 0 4px; }
+  .leadbox p.hint { color:var(--ink-2); font-size:13px; margin:0 0 14px; }
+  .leadform { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; }
+  .leadform .full { grid-column:1/-1; }
+  .leadform label { display:block; font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:4px; }
+  .leadform input, .leadform select, .leadform textarea {
+    width:100%; font:inherit; font-size:14px; padding:9px 11px; border:1px solid var(--border);
+    border-radius:8px; background:var(--page); color:var(--ink);
+  }
+  .leadform textarea { resize:vertical; min-height:60px; }
+  .leadform .submitrow { display:flex; align-items:center; gap:12px; margin-top:2px; }
+  .leadbtn {
+    font:inherit; font-size:14px; font-weight:500; padding:10px 18px; border:0; border-radius:8px;
+    background:var(--bar); color:#fff; cursor:pointer;
+  }
+  .leadbtn:disabled { opacity:0.6; cursor:default; }
+  .leadmsg { font-size:13px; }
+  .leadmsg.ok { color:var(--good); }
+  .leadmsg.err { color:var(--warn); }
+  .leadbox .consent { grid-column:1/-1; font-size:12px; color:var(--muted); display:flex; gap:6px; align-items:flex-start; }
+  .leadbox .consent input { width:auto; margin-top:2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Land Steal</h1>
+    <p class="sub">Texas land listings, foreclosure auctions, county tax sales and trustee sales across Williamson, Burnet, Bell, Bastrop and McLennan counties.</p>
+  </header>
+
+  <div class="freshbar" id="freshBar"></div>
+
+  <section class="leadbox" id="leadBox">
+    <h2>Want help acting on one of these?</h2>
+    <p class="hint">Leave your info and we'll reach out about listings, auctions or tax/trustee sales that match what you're looking for.</p>
+    <form class="leadform" id="leadForm">
+      <div>
+        <label for="leadName">Name</label>
+        <input type="text" id="leadName" name="name" required maxlength="120">
+      </div>
+      <div>
+        <label for="leadEmail">Email</label>
+        <input type="email" id="leadEmail" name="email" required maxlength="160">
+      </div>
+      <div>
+        <label for="leadPhone">Phone (optional)</label>
+        <input type="tel" id="leadPhone" name="phone" maxlength="40">
+      </div>
+      <div>
+        <label for="leadCounty">County of interest</label>
+        <select id="leadCounty" name="county">
+          <option value="">Any / not sure</option>
+          <option>Williamson</option>
+          <option>Burnet</option>
+          <option>Bell</option>
+          <option>Bastrop</option>
+          <option>McLennan</option>
+        </select>
+      </div>
+      <div class="full">
+        <label for="leadMessage">What are you looking for? (optional)</label>
+        <textarea id="leadMessage" name="message" maxlength="600"></textarea>
+      </div>
+      <div class="full submitrow">
+        <button type="submit" class="leadbtn" id="leadSubmit">Request a callback</button>
+        <span class="leadmsg" id="leadMsg"></span>
+      </div>
+    </form>
+  </section>
+
+  <div class="tabs" role="tablist">
+    <button id="tabLand" role="tab" aria-selected="true">Land listings<span class="count" id="cLand"></span></button>
+    <button id="tabAuc" role="tab" aria-selected="false">Auctions<span class="count" id="cAuc"></span></button>
+    <button id="tabTax" role="tab" aria-selected="false">Tax sales<span class="count" id="cTax"></span></button>
+    <button id="tabTru" role="tab" aria-selected="false">Trustee sales<span class="count" id="cTru"></span></button>
+    <button id="tabReo" role="tab" aria-selected="false">REO<span class="count" id="cReo"></span></button>
+  </div>
+
+  <!-- LAND -->
+  <div id="paneLand">
+    <div class="tiles" id="tilesLand"></div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Sort land listings">
+        <button id="byPrice" aria-pressed="true">Cheapest price</button>
+        <button id="byAcre" aria-pressed="false">Cheapest $/acre</button>
+      </div>
+      <button class="ghost" id="refreshLand">Refresh</button>
+      <span class="where" id="stampLand"></span>
+    </div>
+    <div id="outLand"><div class="msg">Loading listings...</div></div>
+    <p class="note">Top 5 per county. Bars show price per acre relative to the most expensive listing shown. Fed daily from Redfin, LandWatch and Realtor.com alert emails. Each property appears once, at its most recent alert; earlier snapshots are kept in the database. The date beside Refresh is the newest record in the table, not the time you opened this page &mdash; if it stops moving, the feed has stopped.</p>
+  </div>
+
+  <!-- AUCTIONS -->
+  <div id="paneAuc" class="hide">
+    <div class="tiles" id="tilesAuc"></div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Filter auctions">
+        <button id="aAll" aria-pressed="true">All listings</button>
+        <button id="aFirm" aria-pressed="false">Published minimums only</button>
+      </div>
+      <button class="ghost" id="refreshAuc">Refresh</button>
+      <span class="where" id="stampAuc"></span>
+    </div>
+    <div id="outAuc"><div class="msg">Loading auctions...</div></div>
+    <p class="note"><strong>Firm</strong> marks a genuine published floor &mdash; an Opening Bid or Starting Bid. Everything else is an estimate: &ldquo;Est. Credit Bid&rdquo; is the lender&rsquo;s projected opening bid, not a commitment, and &ldquo;Est. Market Value&rdquo; means no bid figure was disclosed. Xome publishes a reserve on its online auctions; Auction.com never does. Each property appears once, at its most recent capture; earlier snapshots are kept in the database.</p>
+  </div>
+
+  <!-- TAX SALES -->
+  <div id="paneTax" class="hide">
+    <div class="callout">
+      <strong>Texas is a redeemable tax deed state, not a tax lien state.</strong> You are not buying a lien certificate &mdash; you are buying the property at a constable sale, subject to the former owner&rsquo;s right of redemption: <strong>2 years</strong> for homestead or agricultural land, <strong>180 days</strong> for everything else. Redemption repays you plus a 25% premium in year one. Every starting bid below is a real published minimum. <strong>CAD value</strong> is the appraisal district&rsquo;s market value, shown for comparison only &mdash; a starting bid far below it reflects the unpaid tax judgment, not the condition of the property.
+    </div>
+    <div class="tiles" id="tilesTax"></div>
+    <div class="controls">
+      <button class="ghost" id="refreshTax">Refresh</button>
+      <span class="where" id="stampTax"></span>
+    </div>
+    <div id="outTax"><div class="msg">Loading tax sales...</div></div>
+    <div class="note srcs">
+      <strong>Where each county publishes its list</strong><br>
+      <strong>Burnet</strong> &mdash; MVBA online auction &middot; <a href="https://www.mvbataxsales.com/" target="_blank" rel="noopener">mvbataxsales.com</a> (register 24h ahead)<br>
+      <strong>Williamson</strong> &mdash; MVBA, in person, 1st Tuesday 10am, Justice Center Annex, Georgetown &middot; <a href="https://www.wilcotx.gov/762/Tax-Sales" target="_blank" rel="noopener">wilcotx.gov</a><br>
+      <strong>McLennan</strong> &mdash; MVBA via GovEase online &middot; <a href="https://www.govease.com/" target="_blank" rel="noopener">govease.com</a><br>
+      <strong>Bell / Bastrop</strong> &mdash; appear intermittently on MVBA&rsquo;s monthly list; check the county constable and <a href="https://mvbalaw.com/tax-sales/month-sales/" target="_blank" rel="noopener">MVBA monthly sales</a> each month<br>
+      Sales are always the <strong>first Tuesday</strong>. Lists post roughly 30 days ahead, so this tab thins out between postings. Lots whose sale date has passed are held in the database but hidden here.
+    </div>
+  </div>
+
+  <!-- TRUSTEE SALES -->
+  <div id="paneTru" class="hide">
+    <div class="callout">
+      <strong>Trustee sales do not publish an opening bid in advance.</strong> These are non-judicial foreclosures under a deed of trust. The lender&rsquo;s opening bid is announced aloud at the sale, so there is no minimum to screen on beforehand &mdash; only the notice, the legal description and the original loan balance. Notices must be filed with the county clerk and posted at the courthouse <strong>at least 21 days</strong> before the sale. Sales run the <strong>first Tuesday</strong>, 10am&ndash;4pm (first Wednesday if the 1st falls on Jan 1 or Jul 4). Buyers take title <em>as-is, subject to superior liens</em>, with no redemption right and usually no inspection.
+    </div>
+    <div class="dates" id="truDates"></div>
+    <div class="tiles" id="tilesTru"></div>
+    <div class="controls">
+      <button class="ghost" id="refreshTru">Refresh</button>
+      <span class="where" id="stampTru"></span>
+    </div>
+    <div id="outTru"><div class="msg">Loading trustee sales...</div></div>
+
+    <h2 style="font-size:15px;margin:26px 0 10px;">Where each county posts its notices</h2>
+    <div class="cal">
+      <div class="card">
+        <h3>Bell County</h3>
+        <p class="loc">Clerk&rsquo;s alcove, east of the main entrance, Bell County Justice Complex, 1201 Huey Drive, Belton</p>
+        <p><a href="https://www.bellcountytx.com/county_government/county_clerk/foreclosures.php" target="_blank" rel="noopener">County Clerk foreclosures &rarr;</a></p>
+      </div>
+      <div class="card">
+        <h3>Bastrop County</h3>
+        <p class="loc">Monthly notice postings published as PDFs</p>
+        <p><a href="https://www.bastropcounty.gov/page/co.county_clerk_foreclosure" target="_blank" rel="noopener">Foreclosure Notice Postings &rarr;</a></p>
+      </div>
+      <div class="card">
+        <h3>McLennan County</h3>
+        <p class="loc">County Clerk foreclosure sale site</p>
+        <p><a href="https://www.mclennan.gov/faq.aspx?TID=19" target="_blank" rel="noopener">Clerk foreclosure info &rarr;</a></p>
+      </div>
+      <div class="card">
+        <h3>Williamson County</h3>
+        <p class="loc">Justice Center Annex, 4th &amp; Martin Luther King, Georgetown</p>
+        <p><a href="https://www.wilcotx.gov/308/Foreclosure-Trustee-Sales" target="_blank" rel="noopener">Foreclosure &amp; Trustee Sales &rarr;</a></p>
+      </div>
+      <div class="card">
+        <h3>Burnet County</h3>
+        <p class="loc">Courthouse, designated area &mdash; check clerk postings</p>
+        <p><a href="https://www.burnetcountytexas.org/" target="_blank" rel="noopener">Burnet County &rarr;</a></p>
+      </div>
+    </div>
+    <p class="note">Notices are filed as legal descriptions, so many carry no street address. The table above fills as notices are parsed; the calendar and posting links work regardless.</p>
+  </div>
+
+  <!-- REO (HUD + VRM) -->
+  <div id="paneReo" class="hide">
+    <div class="callout">
+      <strong>These are residential REO, not land.</strong> HUD Home Store and VRM Properties both sell bank- and government-owned houses, so this tab sits alongside the land feed rather than extending it. HUD publishes a firm list price and a bid-open date on every property, plus a listing period that decides who may bid: <strong>Extended</strong> is open to investors, while <strong>Exclusive</strong> is reserved for owner-occupants, nonprofits and government until that window closes. VRM publishes no county field, so county here is derived from the city and is filled in only for the five target counties.
+    </div>
+    <div class="tiles" id="tilesReo"></div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Filter REO by source">
+        <button id="rAll" aria-pressed="true">Both sources</button>
+        <button id="rHud" aria-pressed="false">HUD only</button>
+        <button id="rVrm" aria-pressed="false">VRM only</button>
+      </div>
+      <div class="seg" role="group" aria-label="Filter REO by area">
+        <button id="rTarget" aria-pressed="true">Target counties</button>
+        <button id="rState" aria-pressed="false">Statewide</button>
+      </div>
+      <button class="ghost" id="refreshReo">Refresh</button>
+      <span class="where" id="stampReo"></span>
+    </div>
+    <div id="outReo"><div class="msg">Loading REO listings...</div></div>
+    <p class="note">Sorted cheapest first, counties ordered by their cheapest property. HUD bid dates are when bidding <em>opens</em>, not a deadline. Sources: <a href="https://www.hudhomestore.gov/" target="_blank" rel="noopener">HUD Home Store</a> and <a href="https://vrmproperties.com/" target="_blank" rel="noopener">VRM Properties</a>.</p>
+  </div>
+</div>
+
+<script>
+  var SUPABASE_URL='https://yroriuzymrjfpulqiypm.supabase.co';
+  var SUPABASE_KEY='sb_publishable_an9CcKBmDsroOm9ztCALyQ_tWba_Y2O';
+
+  var MODE='price', AMODE='all', LAND=[], AUC=[], TAX=[], TRU=[], REO=[];
+  var RSRC='all', RSCOPE='target';
+  var RTARGET=['Williamson','Burnet','Bell','Bastrop','McLennan'];
+
+  var usd=function(n){ if(n===null||n===undefined||isNaN(n))return '--';
+    return '$'+Math.round(Number(n)).toLocaleString('en-US'); };
+  var acresFmt=function(n){ if(n===null||n===undefined||isNaN(n))return '--';
+    var v=Number(n); return (v<10?String(Math.round(v*100)/100):String(Math.round(v*10)/10))+' ac'; };
+  var esc=function(s){ return String(s===null||s===undefined?'':s).replace(/[&<>"]/g,function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
+  function tile(label,value,sub){ return '<div class="tile"><div class="label">'+esc(label)+'</div>'+
+    '<div class="value">'+esc(value)+(sub?' <small>'+sub+'</small>':'')+'</div></div>'; }
+  function showError(el,stamp,title,detail){
+    document.getElementById(stamp).textContent='';
+    document.getElementById(stamp).className='where';
+    document.getElementById(el).innerHTML='<div class="msg"><strong>'+esc(title)+'</strong>'+
+      (detail?'<br><code>'+esc(detail)+'</code>':'')+'</div>'; }
+  function q(table,params){
+    return fetch(SUPABASE_URL+'/rest/v1/'+table+'?'+params,
+      {cache:'no-store',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+SUPABASE_KEY}})
+      .then(function(r){ return r.text().then(function(t){ return {ok:r.ok,status:r.status,text:t}; }); });
+  }
+  function daysTo(d){ if(!d)return null;
+    var t=new Date(d+'T10:00:00'); return Math.ceil((t-new Date())/86400000); }
+
+  /* ------------------------------------------------------------------
+     DATA FRESHNESS
+
+     The stamp on each tab reports when the DATA last changed, taken from
+     the rows themselves -- never from the browser clock. Two separate
+     facts are shown:
+
+       "Data as of"    the newest business date in the table
+                       (source_email_date / captured_on / last_seen)
+       "last written"  the newest row-insert timestamp (created_at),
+                       i.e. when the ingest job last actually wrote
+
+     If an ingest job dies, both stop moving and the tab turns red. A
+     page reload can no longer make stale data look fresh.
+     ------------------------------------------------------------------ */
+  var DAY=86400000;
+  var FRESH={}, FRESH_ORDER=['land','auc','tax','tru','reo'];
+
+  function todayMid(){ var n=new Date(); return new Date(n.getFullYear(),n.getMonth(),n.getDate()); }
+  function maxField(rows,f){
+    var m=null;
+    rows.forEach(function(r){
+      var v=r[f];
+      if(v===null||v===undefined||v==='')return;
+      v=String(v);
+      if(m===null||v>m)m=v; });
+    return m;
+  }
+  function dayOf(s){ if(!s)return null;
+    var d=new Date(String(s).slice(0,10)+'T12:00:00');
+    return isNaN(d)?null:d; }
+  function fmtDay(s){ var d=dayOf(s);
+    return d?d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):null; }
+  function agoDays(s){ var d=dayOf(s);
+    return d?Math.round((todayMid()-new Date(d.getFullYear(),d.getMonth(),d.getDate()))/DAY):null; }
+  function ageWords(age){
+    if(age===null)return '';
+    if(age<=0)return 'today';
+    if(age===1)return 'yesterday';
+    return age+' days ago';
+  }
+  function fmtWhen(ts){ if(!ts)return null;
+    var d=new Date(String(ts).replace(' ','T'));
+    if(isNaN(d))return null;
+    var mins=Math.round((new Date()-d)/60000);
+    if(mins<2)return 'just now';
+    if(mins<60)return mins+' min ago';
+    var hrs=Math.round(mins/60);
+    if(hrs<24)return hrs+' hr'+(hrs===1?'':'s')+' ago';
+    return d.toLocaleDateString(undefined,{month:'short',day:'numeric'})+', '+
+           d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+  }
+
+  function renderFresh(){
+    var bar=document.getElementById('freshBar');
+    bar.innerHTML=FRESH_ORDER.filter(function(k){ return FRESH[k]; }).map(function(k){
+      var f=FRESH[k];
+      if(f.pending) return '<div class="f pending"><b>'+esc(f.label)+'</b> checking...</div>';
+      if(f.error)   return '<div class="f stale"><b>'+esc(f.label)+'</b> unreachable</div>';
+      var age=agoDays(f.asOf);
+      var txt=f.asOf?(fmtDay(f.asOf)+' · '+ageWords(age)):'no data';
+      var bad=(age!==null&&age>f.staleAfter);
+      return '<div class="f'+(bad?' stale':'')+'" title="'+
+        esc(f.label+': newest record dated '+(f.asOf||'n/a')+
+            '. Feed expected to update at least every '+f.staleAfter+' days.')+'">'+
+        '<b>'+esc(f.label)+'</b> '+esc(txt)+(bad?' ⚠':'')+'</div>'; }).join('');
+  }
+  function freshPending(key,label,staleAfter){
+    FRESH[key]={label:label,staleAfter:staleAfter,pending:true}; renderFresh(); }
+  function freshError(key,label,staleAfter){
+    FRESH[key]={label:label,staleAfter:staleAfter,error:true}; renderFresh(); }
+
+  /* stamp(): writes the real-data line next to a tab's Refresh button
+     and feeds the same figures into the freshness strip up top. */
+  function stamp(id,key,label,rows,dateField,writeField,staleAfter){
+    var el=document.getElementById(id);
+    var asOf=maxField(rows,dateField);
+    var wrote=writeField?maxField(rows,writeField):null;
+    FRESH[key]={label:label,asOf:asOf,staleAfter:staleAfter};
+    renderFresh();
+    if(!rows.length){
+      el.className='where stale';
+      el.textContent='Query succeeded but returned no rows';
+      el.title='The table is reachable and empty.';
+      return;
+    }
+    var age=agoDays(asOf);
+    var bits=[];
+    bits.push(asOf?('Data as of '+fmtDay(asOf)+' ('+ageWords(age)+')'):'Data date unknown');
+    if(wrote)bits.push('last written '+fmtWhen(wrote));
+    bits.push(rows.length+' row'+(rows.length===1?'':'s'));
+    el.textContent=bits.join(' · ');
+    el.className=(age!==null&&age>staleAfter)?'where stale':'where';
+    el.title='Newest record in this table is dated '+(asOf||'n/a')+
+      '. This is the data’s own date, not the time you loaded the page'+
+      (wrote?('. Ingest last inserted a row at '+wrote):'')+
+      '. Checked '+new Date().toLocaleTimeString()+'.';
+  }
+  function checking(id){
+    var el=document.getElementById(id);
+    el.className='where'; el.textContent='Checking...';
+  }
+
+  /* one row per property: sources are append-only snapshot logs, so collapse
+     to the most recent snapshot and canonicalise the source label */
+  var SRC_CANON={'auction.com':'Auction.com','xome':'Xome','redfin':'Redfin',
+    'landwatch':'LandWatch','realtor.com':'Realtor.com','hudhomestore':'HUDHomeStore','vrm':'VRM'};
+  function canonSource(s){ if(!s)return s;
+    var k=String(s).trim().toLowerCase(); return SRC_CANON[k]||s; }
+  function propKey(r){
+    return String(r.address||'').trim().toLowerCase().replace(/\s+/g,' ')
+      +'|'+String(r.city||'').trim().toLowerCase(); }
+  function newestBy(rows,dateField){
+    var best={};
+    rows.forEach(function(r){
+      r.source=canonSource(r.source);
+      var k=propKey(r), cur=best[k];
+      if(!cur){ best[k]=r; return; }
+      var a=String(r[dateField]||''), b=String(cur[dateField]||'');
+      if(a>b||(a===b&&Number(r.id||0)>Number(cur.id||0))) best[k]=r;
+    });
+    return Object.keys(best).map(function(k){ return best[k]; });
+  }
+  function byPriceAsc(a,b){
+    var av=(a.price_usd===null||a.price_usd===undefined)?Infinity:Number(a.price_usd);
+    var bv=(b.price_usd===null||b.price_usd===undefined)?Infinity:Number(b.price_usd);
+    return av-bv;
+  }
+
+  /* ---------- LAND ---------- */
+  function landKey(r){ var v=(MODE==='acre')?r.price_per_acre_usd:r.price_usd;
+    return (v===null||v===undefined)?Infinity:Number(v); }
+
+  function renderLand(){
+    var out=document.getElementById('outLand');
+    if(!LAND.length){ out.innerHTML='<div class="msg">No land listings yet.</div>'; return; }
+    var g={}; LAND.forEach(function(r){ var c=r.county||'Unknown'; (g[c]=g[c]||[]).push(r); });
+    var counties=Object.keys(g).sort(), totals={}, shown=[];
+    counties.forEach(function(c){ totals[c]=g[c].length;
+      g[c].sort(function(a,b){return landKey(a)-landKey(b);}); g[c]=g[c].slice(0,5); shown=shown.concat(g[c]); });
+    var maxAcre=0, cheapest=null;
+    shown.forEach(function(r){ var v=Number(r.price_per_acre_usd);
+      if(r.price_per_acre_usd!==null&&!isNaN(v)){ if(v>maxAcre)maxAcre=v;
+        if(cheapest===null||v<Number(cheapest.price_per_acre_usd))cheapest=r; } });
+    document.getElementById('tilesLand').innerHTML=
+      tile('Listings tracked',LAND.length)+tile('Counties',counties.length)+
+      tile('Cheapest per acre',cheapest?usd(cheapest.price_per_acre_usd):'--',cheapest?esc(cheapest.address):'');
+    out.innerHTML=counties.map(function(c){
+      var rows=g[c].map(function(r,i){
+        var acre=Number(r.price_per_acre_usd);
+        var has=!(r.price_per_acre_usd===null||isNaN(acre));
+        var pct=(has&&maxAcre>0)?Math.max(3,(acre/maxAcre)*100):0;
+        var drop=(r.status==='price_drop'&&r.price_change_usd)?'<span class="chip drop">'+usd(Math.abs(r.price_change_usd))+' drop</span>':'';
+        var place=[r.city,r.zip].filter(Boolean).join(' ');
+        return '<tr title="'+esc(r.notes||'')+'">'+
+          '<td class="rank">'+(i+1)+'</td>'+
+          '<td><span class="addr">'+esc(r.address)+'</span>'+drop+
+            '<div class="where">'+esc(place)+' &middot; '+esc(r.source||'')+
+            (r.source_email_date?' &middot; '+esc(String(r.source_email_date).slice(0,10)):'')+'</div></td>'+
+          '<td class="num">'+acresFmt(r.acres)+'</td>'+
+          '<td class="num">'+usd(r.price_usd)+'</td>'+
+          '<td class="num">'+(has?usd(acre):'--')+'</td>'+
+          '<td class="bar-cell"><div class="track"><div class="fill" style="width:'+pct.toFixed(1)+'%"></div></div></td>'+
+        '</tr>'; }).join('');
+      return '<section class="county"><div class="county-head"><h2>'+esc(c)+' County</h2>'+
+        '<span class="meta">top '+g[c].length+' of '+totals[c]+'</span></div>'+
+        '<table><thead><tr><th></th><th>Listing</th><th class="num">Size</th>'+
+        '<th class="num">Price</th><th class="num">$/acre</th><th class="bar-cell">Relative $/acre</th>'+
+        '</tr></thead><tbody>'+rows+'</tbody></table></section>'; }).join('');
+  }
+
+  function loadLand(){
+    checking('stampLand'); freshPending('land','Land',3);
+    /* ordered newest-first so the freshness figures stay correct even if
+       the table ever outgrows the row limit */
+    q('land_listings','select=*&order=source_email_date.desc&limit=5000').then(function(res){
+      if(!res.ok){ freshError('land','Land',3);
+        showError('outLand','stampLand','Supabase returned HTTP '+res.status,res.text.slice(0,300)); return; }
+      var raw=JSON.parse(res.text);
+      LAND=newestBy(raw,'source_email_date');
+      document.getElementById('cLand').textContent=LAND.length;
+      stamp('stampLand','land','Land',raw,'source_email_date','created_at',3);
+      renderLand();
+    }).catch(function(e){ freshError('land','Land',3);
+      showError('outLand','stampLand','Could not reach Supabase',String(e)); });
+  }
+
+  /* ---------- AUCTIONS ---------- */
+  function renderAuc(){
+    var out=document.getElementById('outAuc');
+    var data=AUC.filter(function(r){ return AMODE==='all'||r.is_published_minimum===true; });
+    var firmAll=AUC.filter(function(r){ return r.is_published_minimum===true; });
+    var cheapFirm=null;
+    firmAll.forEach(function(r){ var v=Number(r.price_usd);
+      if(isNaN(v)||r.price_usd===null)return;
+      if(cheapFirm===null||v<Number(cheapFirm.price_usd))cheapFirm=r; });
+    document.getElementById('tilesAuc').innerHTML=
+      tile('Auctions tracked',AUC.length)+
+      tile('Published minimums',firmAll.length)+
+      tile('Lowest firm minimum',cheapFirm?usd(cheapFirm.price_usd):'--',cheapFirm?esc(cheapFirm.city||''):'');
+    if(!data.length){ out.innerHTML='<div class="msg">No auctions match this filter.</div>'; return; }
+    var g={}; data.forEach(function(r){ var c=r.county||'Unknown'; (g[c]=g[c]||[]).push(r); });
+    var counties=Object.keys(g).sort();
+    out.innerHTML=counties.map(function(c){
+      g[c].sort(byPriceAsc);
+      var rows=g[c].map(function(r,i){
+        var firm=r.is_published_minimum===true?'<span class="chip firm">Firm</span>':'';
+        var soon=/Ends (today|in 1 day)/i.test(r.timing||'')?'<span class="chip soon">'+esc(r.timing)+'</span>':'';
+        var name=esc(r.address);
+        if(r.url) name='<a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+name+'</a>';
+        return '<tr>'+
+          '<td class="rank">'+(i+1)+'</td>'+
+          '<td><span class="addr">'+name+'</span>'+firm+soon+
+            '<div class="where">'+esc(r.source||'')+' &middot; '+esc(r.auction_type||'')+
+            (r.bid_mode?' &middot; '+esc(r.bid_mode):'')+(r.timing&&!soon?' &middot; '+esc(r.timing):'')+'</div></td>'+
+          '<td class="col-type where">'+esc(r.price_type||'')+'</td>'+
+          '<td class="num">'+usd(r.price_usd)+'</td>'+
+          '<td class="num">'+(r.reserve_usd?usd(r.reserve_usd):'--')+'</td>'+
+        '</tr>'; }).join('');
+      return '<section class="county"><div class="county-head"><h2>'+esc(c)+' County</h2>'+
+        '<span class="meta">'+g[c].length+' listing'+(g[c].length===1?'':'s')+'</span></div>'+
+        '<table><thead><tr><th></th><th>Property</th><th class="col-type">Price type</th>'+
+        '<th class="num">Price</th><th class="num">Reserve</th>'+
+        '</tr></thead><tbody>'+rows+'</tbody></table></section>'; }).join('');
+  }
+
+  function loadAuc(){
+    checking('stampAuc'); freshPending('auc','Auctions',3);
+    q('auction_listings','select=*&order=captured_on.desc&limit=5000').then(function(res){
+      if(!res.ok){ freshError('auc','Auctions',3);
+        showError('outAuc','stampAuc','Supabase returned HTTP '+res.status,res.text.slice(0,300)); return; }
+      var raw=JSON.parse(res.text);
+      AUC=newestBy(raw,'captured_on');
+      document.getElementById('cAuc').textContent=AUC.length;
+      stamp('stampAuc','auc','Auctions',raw,'captured_on','created_at',3);
+      renderAuc();
+    }).catch(function(e){ freshError('auc','Auctions',3);
+      showError('outAuc','stampAuc','Could not reach Supabase',String(e)); });
+  }
+
+  /* ---------- TAX SALES ----------
+     Reads public.tax_sale_properties (the populated table). Field map vs
+     the older tax_sales table: minimum_bid_usd = starting bid,
+     account_nbr = account, cause_nbr = suit, sale_format = bid mode,
+     last_seen = freshness date. */
+  function taxBid(r){ var v=r.minimum_bid_usd;
+    if(v===null||v===undefined)return null;
+    var n=Number(v); return isNaN(n)?null:n; }
+  function taxUpcoming(){
+    return TAX.filter(function(r){ var d=daysTo(r.sale_date); return d===null||d>=0; }); }
+
+  function renderTax(){
+    var out=document.getElementById('outTax');
+    var upcoming=taxUpcoming();
+    var cheap=null;
+    upcoming.forEach(function(r){ var v=taxBid(r); if(v===null)return;
+      if(cheap===null||v<taxBid(cheap))cheap=r; });
+    var next=null;
+    upcoming.forEach(function(r){ var d=daysTo(r.sale_date);
+      if(d===null)return; if(next===null||d<next.d)next={d:d,date:r.sale_date}; });
+    document.getElementById('tilesTax').innerHTML=
+      tile('Lots posted',upcoming.length)+
+      tile('Lowest starting bid',cheap?usd(taxBid(cheap)):'--',cheap?esc(cheap.city||cheap.county||''):'')+
+      tile('Next sale',next?(next.d<=0?'Today':next.d+(next.d===1?' day':' days')):'--',
+           next?new Date(next.date+'T10:00:00').toLocaleDateString():'');
+    if(!upcoming.length){
+      out.innerHTML='<div class="msg"><strong>No upcoming tax sale lots posted.</strong>'+
+        (TAX.length?('<br><code>'+TAX.length+' lot'+(TAX.length===1?'':'s')+
+          ' held in the table, but every sale date has already passed. '+
+          'Lists appear about 30 days before each first-Tuesday sale.</code>')
+         :'<br><code>The table is empty.</code>')+'</div>';
+      return; }
+    var g={}; upcoming.forEach(function(r){ var c=r.county||'Unknown'; (g[c]=g[c]||[]).push(r); });
+    /* soonest sale first, so whatever is imminent leads the tab */
+    var counties=Object.keys(g).sort(function(a,b){
+      var ad=daysTo(g[a][0].sale_date), bd=daysTo(g[b][0].sale_date);
+      return (ad===null?9e9:ad)-(bd===null?9e9:bd)||a.localeCompare(b); });
+    out.innerHTML=counties.map(function(c){
+      g[c].sort(function(a,b){
+        var av=taxBid(a), bv=taxBid(b);
+        return (av===null?Infinity:av)-(bv===null?Infinity:bv); });
+      var d=daysTo(g[c][0].sale_date);
+      var when=g[c][0].sale_date?new Date(g[c][0].sale_date+'T10:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):'';
+      var urgent=(d!==null&&d<=7)?'<span class="chip days">'+(d<=0?'Today':'in '+d+' day'+(d===1?'':'s'))+'</span>':'';
+      var rows=g[c].map(function(r,i){
+        var name=esc(r.address||r.legal_desc||'(no address given)');
+        if(r.auction_url) name='<a href="'+esc(r.auction_url)+'" target="_blank" rel="noopener">'+name+'</a>';
+        var bid=taxBid(r), mkt=Number(r.cad_market_value_usd);
+        var ratio=(bid!==null&&bid>0&&r.cad_market_value_usd!==null&&
+                   r.cad_market_value_usd!==undefined&&!isNaN(mkt)&&mkt>0)
+          ? Math.round((bid/mkt)*100) : null;
+        var pct=(ratio!==null)?'<span class="chip'+(ratio<=25?' drop':'')+'">'+ratio+'% of CAD</span>':'';
+        var st=(r.status&&String(r.status).toLowerCase()!=='active')
+          ? '<span class="chip days">'+esc(r.status)+'</span>' : '';
+        return '<tr title="'+esc(r.legal_desc||r.notes||'')+'">'+
+          '<td class="rank">'+(i+1)+'</td>'+
+          '<td><span class="addr">'+name+'</span>'+pct+st+
+            '<div class="where">'+esc(r.city||'')+
+            (r.sale_format?' &middot; '+esc(r.sale_format):'')+
+            (r.sale_type?' &middot; '+esc(r.sale_type):'')+
+            ' &middot; '+esc(r.source||'')+'</div></td>'+
+          '<td class="col-type where">'+esc(r.account_nbr?'Acct '+r.account_nbr:'')+
+            (r.cause_nbr?'<div class="where">Cause '+esc(r.cause_nbr)+'</div>':'')+'</td>'+
+          '<td class="num">'+acresFmt(r.acres)+'</td>'+
+          '<td class="num col-mkt">'+usd(r.cad_market_value_usd)+'</td>'+
+          '<td class="num">'+usd(bid)+'</td></tr>'; }).join('');
+      return '<section class="county"><div class="county-head"><h2>'+esc(c)+' County '+urgent+'</h2>'+
+        '<span class="meta">'+g[c].length+' lot'+(g[c].length===1?'':'s')+(when?' &middot; sale '+when:'')+'</span></div>'+
+        '<table><thead><tr><th></th><th>Property</th><th class="col-type">Account</th>'+
+        '<th class="num">Size</th><th class="num col-mkt">CAD value</th>'+
+        '<th class="num">Starting bid</th></tr></thead><tbody>'+rows+'</tbody></table></section>'; }).join('');
+  }
+
+  function loadTax(){
+    checking('stampTax'); freshPending('tax','Tax sales',10);
+    q('tax_sale_properties','select=*&order=last_seen.desc&limit=5000').then(function(res){
+      if(!res.ok){ freshError('tax','Tax sales',10);
+        showError('outTax','stampTax','Supabase returned HTTP '+res.status,res.text.slice(0,300)); return; }
+      TAX=JSON.parse(res.text);
+      /* tab count shows what is actually actionable, not the archive size */
+      document.getElementById('cTax').textContent=taxUpcoming().length;
+      stamp('stampTax','tax','Tax sales',TAX,'last_seen','created_at',10);
+      renderTax();
+    }).catch(function(e){ freshError('tax','Tax sales',10);
+      showError('outTax','stampTax','Could not reach Supabase',String(e)); });
+  }
+
+  /* ---------- TRUSTEE SALES ---------- */
+  function firstTuesdays(n){
+    var out=[], d=new Date(), y=d.getFullYear(), m=d.getMonth();
+    while(out.length<n){
+      var f=new Date(y,m,1);
+      while(f.getDay()!==2) f.setDate(f.getDate()+1);
+      // first Wednesday if the 1st is Jan 1 or Jul 4
+      var mm=f.getMonth(), dd=f.getDate();
+      if((mm===0&&dd===1)||(mm===6&&dd===4)) f.setDate(f.getDate()+1);
+      if(f>=new Date(new Date().toDateString())) out.push(new Date(f));
+      m++; if(m>11){m=0;y++;}
+    }
+    return out;
+  }
+
+  function renderTruDates(){
+    var ds=firstTuesdays(5);
+    document.getElementById('truDates').innerHTML=ds.map(function(d,i){
+      var days=Math.ceil((new Date(d.getFullYear(),d.getMonth(),d.getDate(),10)-new Date())/86400000);
+      return '<div class="d'+(i===0?' next':'')+'">'+
+        d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})+
+        '<small>'+(i===0?(days<=0?'today':'in '+days+' day'+(days===1?'':'s')):'')+
+        (i===0?'':'notices due '+new Date(d.getTime()-21*86400000).toLocaleDateString(undefined,{month:'short',day:'numeric'}))+
+        '</small></div>'; }).join('');
+  }
+
+  function renderTru(){
+    var out=document.getElementById('outTru');
+    var upcoming=TRU.filter(function(r){ var d=daysTo(r.sale_date); return d===null||d>=0; });
+    var counties={}; upcoming.forEach(function(r){ counties[r.county||'Unknown']=1; });
+    var bal=0, n=0;
+    upcoming.forEach(function(r){ var v=Number(r.original_balance_usd);
+      if(!isNaN(v)&&r.original_balance_usd!==null){ bal+=v; n++; } });
+    document.getElementById('tilesTru').innerHTML=
+      tile('Notices posted',upcoming.length)+
+      tile('Counties',Object.keys(counties).length)+
+      tile('Mean loan balance',n?usd(bal/n):'--',n?'across '+n+' notices':'');
+    if(!upcoming.length){
+      out.innerHTML='<div class="msg"><strong>No upcoming trustee notices.</strong>'+
+        (TRU.length?('<br><code>'+TRU.length+' notice'+(TRU.length===1?'':'s')+
+          ' held in the database, but every sale date has already passed — the parser has not '+
+          'filed anything for an upcoming sale. The calendar and county posting links below are live.</code>')
+         :'<br><code>No trustee notices parsed yet. Notices are filed as legal descriptions and need '+
+           'parsing from each county’s PDFs. The calendar and posting links below are live.</code>')+'</div>';
+      return; }
+    var g={}; upcoming.forEach(function(r){ var c=r.county||'Unknown'; (g[c]=g[c]||[]).push(r); });
+    out.innerHTML=Object.keys(g).sort().map(function(c){
+      g[c].sort(function(a,b){ return String(a.sale_date||'').localeCompare(String(b.sale_date||'')); });
+      var d=daysTo(g[c][0].sale_date);
+      var urgent=(d!==null&&d<=7)?'<span class="chip days">'+(d<=0?'Today':'in '+d+' day'+(d===1?'':'s'))+'</span>':'';
+      var rows=g[c].map(function(r,i){
+        var name=esc(r.address||r.legal_description||'(legal description only)');
+        if(r.notice_url) name='<a href="'+esc(r.notice_url)+'" target="_blank" rel="noopener">'+name+'</a>';
+        return '<tr><td class="rank">'+(i+1)+'</td>'+
+          '<td><span class="addr">'+name+'</span>'+
+            '<div class="where">'+esc(r.city||'')+(r.law_firm?' &middot; '+esc(r.law_firm):'')+
+            (r.substitute_trustee?' &middot; '+esc(r.substitute_trustee):'')+'</div></td>'+
+          '<td class="col-type where">'+(r.sale_date?new Date(r.sale_date+'T10:00:00').toLocaleDateString():'')+'</td>'+
+          '<td class="num">'+usd(r.original_balance_usd)+'</td></tr>'; }).join('');
+      return '<section class="county"><div class="county-head"><h2>'+esc(c)+' County '+urgent+'</h2>'+
+        '<span class="meta">'+g[c].length+' notice'+(g[c].length===1?'':'s')+'</span></div>'+
+        '<table><thead><tr><th></th><th>Property</th><th class="col-type">Sale date</th>'+
+        '<th class="num">Orig. balance</th></tr></thead><tbody>'+rows+'</tbody></table></section>'; }).join('');
+  }
+
+  function loadTru(){
+    checking('stampTru'); freshPending('tru','Trustee',10);
+    renderTruDates();
+    q('trustee_sales','select=*&order=captured_on.desc&limit=5000').then(function(res){
+      if(!res.ok){ freshError('tru','Trustee',10);
+        showError('outTru','stampTru','Supabase returned HTTP '+res.status,res.text.slice(0,300)); return; }
+      TRU=JSON.parse(res.text);
+      document.getElementById('cTru').textContent=TRU.filter(function(r){
+        var d=daysTo(r.sale_date); return d===null||d>=0; }).length;
+      stamp('stampTru','tru','Trustee',TRU,'captured_on','created_at',10);
+      renderTru();
+    }).catch(function(e){ freshError('tru','Trustee',10);
+      showError('outTru','stampTru','Could not reach Supabase',String(e)); });
+  }
+
+  /* ---------- REO (HUD + VRM) ---------- */
+  function reoRows(){
+    return REO.filter(function(r){
+      if(RSRC==='hud' && r.source!=='HUDHomeStore') return false;
+      if(RSRC==='vrm' && r.source!=='VRM') return false;
+      if(RSCOPE==='target' && RTARGET.indexOf(r.county)===-1) return false;
+      return true;
+    });
+  }
+
+  function renderReo(){
+    var out=document.getElementById('outReo');
+    var rows=reoRows();
+    var hud=rows.filter(function(r){ return r.source==='HUDHomeStore'; }).length;
+    var elig=rows.filter(function(r){ return r.investor_eligible===true; }).length;
+    var cheap=rows.length?rows[0]:null;
+    document.getElementById('tilesReo').innerHTML=
+      tile('Properties',rows.length)+
+      tile('HUD',hud)+
+      tile('VRM',rows.length-hud)+
+      tile('Investor-eligible',elig,hud?'of '+hud+' HUD':'')+
+      tile('Cheapest',cheap?usd(cheap.price_usd):'--',cheap?esc(cheap.city||''):'');
+    if(!rows.length){
+      out.innerHTML='<div class="msg"><strong>Nothing matches that filter.</strong><br>'+
+        '<code>Try Statewide, or switch the source back to both.</code></div>';
+      return; }
+    var g={}, loose=[];
+    rows.forEach(function(r){ if(!r.county){ loose.push(r); return; } (g[r.county]=g[r.county]||[]).push(r); });
+    function body(list){
+      return list.map(function(r,i){
+        var src=(r.source==='HUDHomeStore')
+          ? '<span class="chip hud">HUD</span>'
+          : '<span class="chip vrm">VRM</span>';
+        var bid='';
+        if(r.source==='HUDHomeStore'){
+          var d=daysTo(r.bid_open);
+          var lbl=r.investor_eligible?'Extended':'Exclusive';
+          bid='<span class="chip '+(r.investor_eligible?'soon':'days')+'">'+lbl+'</span>'+
+              '<div class="where">'+(r.bid_open?new Date(r.bid_open+'T10:00:00').toLocaleDateString():'')+
+              (d!==null&&d>=0?' &middot; opens in '+d+'d':'')+'</div>';
+        } else if(r.status==='coming_soon'){ bid='<span class="chip">Coming soon</span>'; }
+        var cut=r.flags&&r.flags.indexOf('reduced')>-1?'<span class="chip drop">price cut</span>':'';
+        var name=esc(r.address||'(no address)');
+        if(r.url) name='<a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+name+'</a>';
+        var size=(r.beds||r.baths)?((r.beds||'?')+' bd / '+(r.baths||'?')+' ba'):'';
+        return '<tr><td class="rank">'+(i+1)+'</td>'+
+          '<td><span class="addr">'+name+'</span>'+src+cut+
+            '<div class="where">'+esc(r.city||'')+(r.zip?' '+esc(r.zip):'')+
+            (size?' &middot; '+esc(size):'')+'</div></td>'+
+          '<td class="col-type">'+bid+'</td>'+
+          '<td class="num">'+usd(r.price_usd)+'</td></tr>'; }).join('');
+    }
+    function block(title,list){
+      return '<section class="county"><div class="county-head"><h2>'+esc(title)+'</h2>'+
+        '<span class="meta">'+list.length+(list.length===1?' property':' properties')+
+        ' &middot; from '+usd(list[0].price_usd)+'</span></div>'+
+        '<table><thead><tr><th></th><th>Property</th><th class="col-type">Bidding</th>'+
+        '<th class="num">Price</th></tr></thead><tbody>'+body(list)+'</tbody></table></section>';
+    }
+    var counties=Object.keys(g).sort(function(a,b){
+      return (g[a][0].price_usd-g[b][0].price_usd)||a.localeCompare(b); });
+    var html=counties.map(function(c){ return block(c+' County',g[c]); }).join('');
+    if(loose.length){
+      loose.sort(byPriceAsc);
+      html+=block('County not mapped',loose); }
+    out.innerHTML=html;
+  }
+
+  function loadReo(){
+    checking('stampReo'); freshPending('reo','REO',7);
+    /* fetched newest-first for an accurate data date, then sorted by price
+       here because the REO renderer reads list[0] as the cheapest */
+    q('reo_listings','select=*&order=captured_on.desc&limit=5000').then(function(res){
+      if(!res.ok){ freshError('reo','REO',7);
+        showError('outReo','stampReo','Supabase returned HTTP '+res.status,res.text.slice(0,300)); return; }
+      REO=JSON.parse(res.text);
+      stamp('stampReo','reo','REO',REO,'captured_on',null,7);
+      REO.sort(byPriceAsc);
+      document.getElementById('cReo').textContent=REO.length;
+      renderReo();
+    }).catch(function(e){ freshError('reo','REO',7);
+      showError('outReo','stampReo','Could not reach Supabase',String(e)); });
+  }
+
+  /* ---------- wiring ---------- */
+  function selectTab(which){
+    var m={land:'tabLand',auc:'tabAuc',tax:'tabTax',tru:'tabTru',reo:'tabReo'};
+    var p={land:'paneLand',auc:'paneAuc',tax:'paneTax',tru:'paneTru',reo:'paneReo'};
+    Object.keys(m).forEach(function(k){
+      document.getElementById(m[k]).setAttribute('aria-selected',k===which?'true':'false');
+      document.getElementById(p[k]).className=(k===which)?'':'hide';
+    });
+    try{ localStorage.setItem('ls_tab',which); }catch(e){}
+  }
+  ['land','auc','tax','tru','reo'].forEach(function(k){
+    var id={land:'tabLand',auc:'tabAuc',tax:'tabTax',tru:'tabTru',reo:'tabReo'}[k];
+    document.getElementById(id).addEventListener('click',function(){selectTab(k);});
+  });
+
+  document.getElementById('byPrice').addEventListener('click',function(){
+    MODE='price'; this.setAttribute('aria-pressed','true');
+    document.getElementById('byAcre').setAttribute('aria-pressed','false'); renderLand(); });
+  document.getElementById('byAcre').addEventListener('click',function(){
+    MODE='acre'; this.setAttribute('aria-pressed','true');
+    document.getElementById('byPrice').setAttribute('aria-pressed','false'); renderLand(); });
+  document.getElementById('aAll').addEventListener('click',function(){
+    AMODE='all'; this.setAttribute('aria-pressed','true');
+    document.getElementById('aFirm').setAttribute('aria-pressed','false'); renderAuc(); });
+  document.getElementById('aFirm').addEventListener('click',function(){
+    AMODE='firm'; this.setAttribute('aria-pressed','true');
+    document.getElementById('aAll').setAttribute('aria-pressed','false'); renderAuc(); });
+  document.getElementById('refreshLand').addEventListener('click',loadLand);
+  document.getElementById('refreshAuc').addEventListener('click',loadAuc);
+  document.getElementById('refreshTax').addEventListener('click',loadTax);
+  document.getElementById('refreshTru').addEventListener('click',loadTru);
+  document.getElementById('refreshReo').addEventListener('click',loadReo);
+  [['rAll','all'],['rHud','hud'],['rVrm','vrm']].forEach(function(p){
+    document.getElementById(p[0]).addEventListener('click',function(){
+      RSRC=p[1];
+      ['rAll','rHud','rVrm'].forEach(function(i){
+        document.getElementById(i).setAttribute('aria-pressed',i===p[0]?'true':'false'); });
+      renderReo(); }); });
+  [['rTarget','target'],['rState','state']].forEach(function(p){
+    document.getElementById(p[0]).addEventListener('click',function(){
+      RSCOPE=p[1];
+      ['rTarget','rState'].forEach(function(i){
+        document.getElementById(i).setAttribute('aria-pressed',i===p[0]?'true':'false'); });
+      renderReo(); }); });
+
+  try{ var s=localStorage.getItem('ls_tab');
+    if(s==='auc'||s==='tax'||s==='tru'||s==='reo')selectTab(s); }catch(e){}
+  loadLand(); loadAuc(); loadTax(); loadTru(); loadReo();
+
+  /* ---------- LEAD FORM ---------- */
+  document.getElementById('leadForm').addEventListener('submit', function(ev){
+    ev.preventDefault();
+    var btn=document.getElementById('leadSubmit'), msg=document.getElementById('leadMsg');
+    var name=document.getElementById('leadName').value.trim();
+    var email=document.getElementById('leadEmail').value.trim();
+    var phone=document.getElementById('leadPhone').value.trim();
+    var county=document.getElementById('leadCounty').value;
+    var message=document.getElementById('leadMessage').value.trim();
+    if(!name||!email){
+      msg.className='leadmsg err'; msg.textContent='Please add your name and email.'; return;
+    }
+    btn.disabled=true; msg.className='leadmsg'; msg.textContent='Sending...';
+    fetch(SUPABASE_URL+'/rest/v1/leads',{
+      method:'POST',
+      headers:{
+        'apikey':SUPABASE_KEY,
+        'Authorization':'Bearer '+SUPABASE_KEY,
+        'Content-Type':'application/json',
+        'Prefer':'return=minimal'
+      },
+      body:JSON.stringify({name:name,email:email,phone:phone||null,county:county||null,message:message||null,source:'web'})
+    }).then(function(r){
+      btn.disabled=false;
+      if(r.ok){
+        msg.className='leadmsg ok'; msg.textContent='Thanks — we’ll be in touch soon.';
+        document.getElementById('leadForm').reset();
+      } else {
+        return r.text().then(function(t){ throw new Error('HTTP '+r.status+' '+t.slice(0,200)); });
+      }
+    }).catch(function(e){
+      btn.disabled=false;
+      msg.className='leadmsg err'; msg.textContent='Could not send — please try again in a moment.';
+    });
+  });
+</script>
+</body>
+</html>
+

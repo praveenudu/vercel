@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Land Steal - Texas Market</title>
+<style>
+  :root{color-scheme:light;--page:#f9f9f7;--surface:#fcfcfb;--ink:#0b0b0b;--ink-2:#52514e;--muted:#898781;--border:rgba(11,11,11,.10);--accent:#2a78d6;--chip:rgba(11,11,11,.05)}
+  @media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0d0d0d;--surface:#1a1a19;--ink:#fff;--ink-2:#c3c2b7;--muted:#898781;--border:rgba(255,255,255,.10);--accent:#3987e5;--chip:rgba(255,255,255,.07)}}
+  *{box-sizing:border-box}html,body{margin:0}
+  body{background:var(--page);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.45}
+  .wrap{max-width:1080px;margin:0 auto;padding:24px 16px 56px}
+  h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 4px}
+  .sub{color:var(--ink-2);margin:0 0 16px}.note{color:var(--muted);font-size:13px;margin:0 0 10px}
+  .tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--border);margin:0 0 18px}
+  .tabs a{padding:9px 12px;color:var(--ink-2);text-decoration:none;border-bottom:2px solid transparent;font-size:14px}
+  .tabs a[aria-selected=true]{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px}
+  .lab{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+  .val{font-size:22px;font-weight:700;margin:4px 0}
+  .det{color:var(--ink-2);font-size:13px}
+  .src{margin-top:8px;font-size:11px;color:var(--muted)}
+  .tag{display:inline-block;font-size:11px;padding:2px 7px;border-radius:99px;background:var(--chip);color:var(--ink-2);margin-right:4px}
+  a{color:var(--accent)}.err{color:#d03b3b;padding:12px}.empty{color:var(--muted)}
+  .take{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px}
+  .take ul{margin:6px 0 0 18px;padding:0;color:var(--ink-2)}
+  .foot{color:var(--muted);font-size:12px;margin-top:24px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Land Steal</h1>
+  <p class="sub">Texas market and buyer demographics: the latest Texas REALTORS magazine insights next to current statewide and Central Texas numbers.</p>
+  <div class="tabs" role="tablist">
+    <a href="/" role="tab" aria-selected="false">Land Steal home</a>
+    <a href="/commercial" role="tab" aria-selected="false">Commercial / Flex</a>
+    <a href="/deals" role="tab" aria-selected="false">Deals</a>
+    <a href="/bids" role="tab" aria-selected="false">Bid History</a>
+    <a href="/storage" role="tab" aria-selected="false">Storage</a>
+    <a href="/market" role="tab" aria-selected="true">Market</a>
+    <a href="/analyzer" role="tab" aria-selected="false">Deal Analyzer</a>
+  </div>
+
+  <div class="take">
+    <b>What this means for buying</b>
+    <ul>
+      <li>Texas leans toward buyers: 5.5 months of inventory, sellers cutting about $19,000 (roughly 5%), and prices down year over year.</li>
+      <li>Williamson County median is down 9.2% to $375,250, a bigger drop than the Austin metro (6.9%), which is useful leverage on auction and resale comps.</li>
+      <li>Most Texas buyers are not competing against other offers (69%), so below-ask offers are realistic outside hot pockets.</li>
+    </ul>
+  </div>
+
+  <div id="out"><p class="empty">Loading…</p></div>
+
+  <p class="foot">Magazine figures are from the Big Picture page of Texas REALTORS magazine, Nov/Dec 2026, and were typed in by hand. Market figures are from the sources linked on each card; the October 2026 numbers are the latest monthly data found. Medians describe the mix of homes sold, not the value of any one home.</p>
+</div>
+<script>
+(function(){
+  var SB='https://yroriuzymrjfpulqiypm.supabase.co', KEY='sb_publishable_an9CcKBmDsroOm9ztCALyQ_tWba_Y2O';
+  var ORDER=['Texas market','Central Texas (your area)','Buyer demographics','Competition and tools','Land notes'];
+  var HINT={'Texas market':'Statewide and big-metro numbers.','Central Texas (your area)':'Williamson County, Leander and the Austin metro.','Buyer demographics':'Who is buying and what is holding buyers back.','Competition and tools':'How hard buyers are competing, and how agents work.','Land notes':'Useful when talking to land buyers.'};
+  function el(t,x,c){var e=document.createElement(t);if(x!==undefined&&x!==null)e.textContent=x;if(c)e.className=c;return e}
+  fetch(SB+'/rest/v1/market_insights?select=*&order=sort_order.asc&limit=500',{headers:{apikey:KEY,Authorization:'Bearer '+KEY}})
+    .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})
+    .then(function(rows){
+      var out=document.getElementById('out'); out.textContent='';
+      var by={}; rows.forEach(function(r){(by[r.section]=by[r.section]||[]).push(r)});
+      var secs=ORDER.filter(function(s){return by[s]}).concat(Object.keys(by).filter(function(s){return ORDER.indexOf(s)<0}));
+      secs.forEach(function(s){
+        out.appendChild(el('h2',s)); if(HINT[s]) out.appendChild(el('p',HINT[s],'note'));
+        var g=el('div',null,'grid');
+        by[s].forEach(function(r){
+          var c=el('div',null,'card');
+          c.appendChild(el('div',r.label,'lab')); c.appendChild(el('div',r.value_text,'val')); c.appendChild(el('div',r.detail||'','det'));
+          var m=el('div',null,'src');
+          [r.geography,r.period].filter(Boolean).forEach(function(t){m.appendChild(el('span',t,'tag'))});
+          var lbl=r.source||'';
+          if(/^https:\/\//.test(r.source_url||'')){var a=el('a',lbl||'Source'); a.href=r.source_url; a.target='_blank'; a.rel='noopener noreferrer'; m.appendChild(a)} else { m.appendChild(document.createTextNode(lbl)) }
+          c.appendChild(m); g.appendChild(c);
+        });
+        out.appendChild(g);
+      });
+      if(!secs.length) out.appendChild(el('p','No market data yet.','empty'));
+    })
+    .catch(function(e){var o=document.getElementById('out');o.textContent='';o.appendChild(el('div','Could not load market data: '+e.message,'err'))});
+})();
+</script>
+</body>
+</html>
+

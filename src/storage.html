@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Land Steal - Storage Deals</title>
+<style>
+  :root{color-scheme:light;--page:#f9f9f7;--surface:#fcfcfb;--ink:#0b0b0b;--ink-2:#52514e;--muted:#898781;--grid:#e1e0d9;--border:rgba(11,11,11,.10);--accent:#2a78d6;--chip:rgba(11,11,11,.05);--good:#006300;--warn:#d03b3b}
+  @media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0d0d0d;--surface:#1a1a19;--ink:#fff;--ink-2:#c3c2b7;--muted:#898781;--grid:#2c2c2a;--border:rgba(255,255,255,.10);--accent:#3987e5;--chip:rgba(255,255,255,.07);--good:#0ca30c;--warn:#e66767}}
+  *{box-sizing:border-box}html,body{margin:0}
+  body{background:var(--page);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.45}
+  .wrap{max-width:1080px;margin:0 auto;padding:24px 16px 56px}
+  h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:26px 0 4px}
+  .sub{color:var(--ink-2);margin:0 0 16px}.note{color:var(--muted);font-size:13px;margin:0 0 10px}
+  .tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--border);margin:0 0 18px}
+  .tabs a{padding:9px 12px;color:var(--ink-2);text-decoration:none;border-bottom:2px solid transparent;font-size:14px}
+  .tabs a[aria-selected=true]{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+  label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
+  input,select{width:100%;padding:9px 10px;font-size:15px;border:1px solid var(--border);border-radius:8px;background:var(--page);color:var(--ink)}
+  .result{margin-top:12px;font-size:15px}.result b{font-size:20px}
+  .bar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px;align-items:center}
+  .bar input[type=search]{max-width:300px}.bar label{display:flex;align-items:center;gap:6px;margin:0;font-size:14px;color:var(--ink-2)}.bar input[type=checkbox]{width:auto}
+  .scroll{overflow-x:auto;border:1px solid var(--border);border-radius:10px;background:var(--surface)}
+  table{border-collapse:collapse;width:100%;min-width:760px;font-size:14px}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--grid);vertical-align:top}
+  th{font-size:12px;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);font-weight:600;white-space:nowrap}
+  tr:last-child td{border-bottom:none}td.num,th.num{text-align:right;white-space:nowrap}
+  .nm{font-weight:600}.sm{color:var(--muted);font-size:12px}
+  .tag{display:inline-block;font-size:11px;padding:2px 7px;border-radius:99px;background:var(--chip);color:var(--ink-2);white-space:nowrap}
+  .tag.good{color:var(--good)}.tag.bad{color:var(--warn)}.tag.info{color:var(--accent)}
+  tr.main{cursor:pointer}tr.main:hover{background:var(--chip)}
+  tr.detail td{background:var(--chip);font-size:13px;color:var(--ink-2)}
+  a{color:var(--accent)}.err{color:var(--warn);padding:12px}.empty{color:var(--muted);padding:14px}
+  ul{margin:6px 0 0 18px;padding:0;color:var(--ink-2);font-size:14px}.foot{color:var(--muted);font-size:12px;margin-top:24px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Land Steal</h1>
+  <p class="sub">Self-storage deals in your buy box (Texas, Oklahoma, Missouri, Arkansas), screened with the quick filter Dave DeMink teaches: asking price ÷ current monthly revenue.</p>
+  <div class="tabs" role="tablist">
+    <a href="/" role="tab" aria-selected="false">Land Steal home</a>
+    <a href="/commercial" role="tab" aria-selected="false">Commercial / Flex</a>
+    <a href="/deals" role="tab" aria-selected="false">Deals</a>
+    <a href="/bids" role="tab" aria-selected="false">Bid History</a>
+    <a href="/storage" role="tab" aria-selected="true">Storage</a>
+    <a href="/analyzer" role="tab" aria-selected="false">Deal Analyzer</a>
+  </div>
+
+  <h2>Quick analyzer</h2>
+  <p class="note">Type in a listing's numbers. About 80x or less is a strong buy, 80 to 100x is the target band, and 100x is the ceiling.</p>
+  <div class="card">
+    <div class="grid">
+      <div><label for="aPrice">Asking price ($)</label><input id="aPrice" type="number" inputmode="decimal" min="0"></div>
+      <div><label for="aRev">Monthly revenue collected now ($)</label><input id="aRev" type="number" inputmode="decimal" min="0"></div>
+      <div><label for="aNoi">Annual NOI ($, optional)</label><input id="aNoi" type="number" inputmode="decimal" min="0"></div>
+      <div><label for="aOcc">Occupancy % (optional)</label><input id="aOcc" type="number" inputmode="decimal" min="0" max="100"></div>
+    </div>
+    <div class="result" id="aOut">Enter a price and monthly revenue.</div>
+  </div>
+
+  <h2>Deals found</h2>
+  <p class="note">Tap a row for notes and the listing link. Asking prices and figures come from public listings and broker emails; confirm everything in the offering memorandum.</p>
+  <div class="bar">
+    <input type="search" id="q" placeholder="Filter by name, city or state" aria-label="Filter deals">
+    <label><input type="checkbox" id="inBox" checked> Buy box only</label>
+  </div>
+  <div class="scroll" id="box"><div class="empty">Loading…</div></div>
+
+  <h2>How these are screened</h2>
+  <ul>
+    <li>Monthly revenue is the reported income when a listing gives it. Otherwise it is estimated as NOI ÷ 60%, which is my assumption. Check the revenue column; estimated rows are marked.</li>
+    <li>Market first: if the market fails, stop. Then check flood zone, taxes missing from NOI, occupancy trend after rent increases, and whether tenant protection and online rentals are already in the income.</li>
+    <li>For the offer, use the seller's real insurance for now, tenant protection at 70% or higher, and occupancy at 87 to 90%, then retrade after due diligence.</li>
+  </ul>
+  <p class="foot">This follows the method in Dave DeMink's emails. I have not seen his Quick Deal Analyzer file itself, so thresholds and checks here come from those emails.</p>
+</div>
+<script>
+(function(){
+  var SB='https://yroriuzymrjfpulqiypm.supabase.co', KEY='sb_publishable_an9CcKBmDsroOm9ztCALyQ_tWba_Y2O';
+  function el(t,x,c){var e=document.createElement(t);if(x!==undefined&&x!==null)e.textContent=x;if(c)e.className=c;return e}
+  function money(n){return (n===null||n===undefined)?'\u2014':'$'+Math.round(Number(n)).toLocaleString('en-US')}
+  function $(id){return document.getElementById(id)}
+
+  function calc(){
+    var p=parseFloat($('aPrice').value), r=parseFloat($('aRev').value), noi=parseFloat($('aNoi').value), occ=parseFloat($('aOcc').value);
+    var out=$('aOut'); out.textContent='';
+    if(!(p>0)||!(r>0)){ out.textContent='Enter a price and monthly revenue.'; return; }
+    var m=p/r, v=m<=80?'Strong buy range':m<=100?'Inside the target band':'Over the 100x ceiling: pass unless history supports more';
+    var line=el('div'); line.appendChild(el('b',m.toFixed(1)+'x')); line.appendChild(document.createTextNode(' price ÷ monthly revenue. '+v+'.')); out.appendChild(line);
+    out.appendChild(el('div','Price that sits at 93x: '+money(r*93)+'. At 80x: '+money(r*80)+'. At the 100x ceiling: '+money(r*100)+'.'));
+    if(noi>0) out.appendChild(el('div','Cap rate at asking: '+(noi/p*100).toFixed(2)+'%. NOI margin on revenue: '+Math.round(noi/(r*12)*100)+'%.'));
+    if(occ>0 && occ<80) out.appendChild(el('div','Occupancy is under 80%. Confirm whether this is a lease-up with room to grow or a facility losing tenants.'));
+  }
+  ['aPrice','aRev','aNoi','aOcc'].forEach(function(i){$(i).addEventListener('input',calc)});
+
+  var rows=[];
+  function tag(text,cls){return el('span',text,'tag '+(cls||''))}
+  function render(){
+    var f=($('q').value||'').trim().toLowerCase(), box=$('inBox').checked, box_el=$('box');
+    var list=rows.filter(function(r){
+      if(box&&!r.in_buy_box) return false;
+      return !f||[r.name,r.city,r.state,r.region].join(' ').toLowerCase().indexOf(f)!==-1;
+    });
+    box_el.textContent='';
+    if(!list.length){box_el.appendChild(el('div','No deals match.','empty'));return}
+    var t=el('table'), th=el('thead'), hr=el('tr');
+    [['Facility',''],['Asking','num'],['Units','num'],['Occ.','num'],['Monthly rev.','num'],['Price ÷ mo. rev.','num'],['Screen','']].forEach(function(c){hr.appendChild(el('th',c[0],c[1]))});
+    th.appendChild(hr); t.appendChild(th);
+    var tb=el('tbody');
+    list.forEach(function(r){
+      var tr=el('tr',null,'main'), td=el('td'); td.appendChild(el('div',r.name,'nm')); td.appendChild(el('div',[r.city,r.state].filter(Boolean).join(', ')+(r.region?' \u00b7 '+r.region:''),'sm')); tr.appendChild(td);
+      var pt=el('td',money(r.price_usd),'num'); if(r.price_basis&&r.price_basis!=='asking'&&r.price_usd!==null){pt.appendChild(el('div',r.price_basis,'sm'))} tr.appendChild(pt);
+      tr.appendChild(el('td',r.units?String(r.units):'\u2014','num'));
+      tr.appendChild(el('td',r.occupancy_pct!==null?Math.round(r.occupancy_pct)+'%':'\u2014','num'));
+      var rv=el('td',r.est_annual_revenue!==null?money(r.est_annual_revenue/12):'\u2014','num'); if(r.revenue_basis){rv.appendChild(el('div',r.revenue_basis,'sm'))} tr.appendChild(rv);
+      tr.appendChild(el('td',r.price_to_monthly_rev!==null?Number(r.price_to_monthly_rev).toFixed(0)+'x':'\u2014','num'));
+      var st=el('td'), s=r.screen||''; st.appendChild(tag(s, s.indexOf('Strong')===0?'good':s.indexOf('Target')===0?'info':s.indexOf('Pass')===0?'bad':'')); tr.appendChild(st);
+      tb.appendChild(tr);
+      var dt=el('tr',null,'detail'); dt.style.display='none'; var dd=el('td'); dd.colSpan=7;
+      dd.appendChild(el('div',(r.note||'')));
+      dd.appendChild(el('div','Source: '+(r.source||'unknown')+' \u00b7 first seen '+r.first_seen_on+(r.cap_rate_pct?' \u00b7 listed cap rate '+r.cap_rate_pct+'%':'')+(r.noi_usd?' \u00b7 NOI '+money(r.noi_usd):'')+(r.price_per_unit?' \u00b7 '+money(r.price_per_unit)+' per unit':'')));
+      if(/^https:\/\//.test(r.source_url||'')){var a=el('a','Open listing'); a.href=r.source_url; a.target='_blank'; a.rel='noopener noreferrer'; var w=el('div'); w.appendChild(a); dd.appendChild(w)}
+      dt.appendChild(dd); tb.appendChild(dt);
+      tr.addEventListener('click',function(e){ if(e.target.tagName==='A')return; dt.style.display=dt.style.display==='none'?'':'none'});
+    });
+    t.appendChild(tb); box_el.appendChild(t);
+  }
+  $('q').addEventListener('input',render); $('inBox').addEventListener('change',render);
+  fetch(SB+'/rest/v1/storage_deal_analysis?select=*&order=price_to_monthly_rev.asc.nullslast&limit=500',{headers:{apikey:KEY,Authorization:'Bearer '+KEY}})
+    .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})
+    .then(function(d){rows=d;render()})
+    .catch(function(e){var b=$('box');b.textContent='';b.appendChild(el('div','Could not load deals: '+e.message,'err'))});
+})();
+</script>
+</body>
+</html>
+

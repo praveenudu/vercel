@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Land Steal - Commercial / Flex</title>
+<style>
+  :root{color-scheme:light;--page:#f9f9f7;--surface:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--muted:#898781;--grid:#e1e0d9;--border:rgba(11,11,11,.10);--bar:#2a78d6;--chip:rgba(11,11,11,.05);--good:#006300;--warn:#d03b3b;--a:#0b6b2e;--b:#8a6100;--c:#6b6a66}
+  @media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0d0d0d;--surface:#1a1a19;--ink:#fff;--ink2:#c3c2b7;--muted:#898781;--grid:#2c2c2a;--border:rgba(255,255,255,.10);--bar:#3987e5;--chip:rgba(255,255,255,.07);--good:#0ca30c;--warn:#e66767;--a:#3ecf6e;--b:#e0b341;--c:#9a998f}}
+  *{box-sizing:border-box}html,body{margin:0}
+  body{background:var(--page);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 20px 60px}
+  a{color:var(--bar)}
+  h1{font-size:24px;margin:6px 0 4px}.sub{color:var(--ink2);margin:0 0 6px}
+  .nav{display:flex;gap:2px;border-bottom:1px solid var(--grid);margin:18px 0 18px}
+  .nav a{padding:9px 14px;color:var(--ink2);text-decoration:none;border-bottom:2px solid transparent}
+  .nav a.on{color:var(--ink);border-bottom-color:var(--bar);font-weight:500}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+  .tile{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px}
+  .tile .k{color:var(--muted);font-size:12px}.tile .v{font-size:22px;font-variant-numeric:tabular-nums}
+  .controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+  select,input,button{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 10px}
+  input[type=number]{width:84px}
+  .tablewrap{overflow-x:auto;background:var(--surface);border:1px solid var(--border);border-radius:10px}
+  table{width:100%;border-collapse:collapse;min-width:900px}
+  th,td{padding:9px 10px;border-bottom:1px solid var(--grid);text-align:left;vertical-align:top}
+  th{font-size:12px;color:var(--muted);font-weight:500;white-space:nowrap}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  tr:last-child td{border-bottom:0}
+  .tier{display:inline-block;width:24px;height:24px;line-height:24px;text-align:center;border-radius:6px;font-weight:600;color:#fff}
+  .tA{background:var(--a)}.tB{background:var(--b)}.tC{background:var(--c)}
+  .chip{display:inline-block;background:var(--chip);border-radius:999px;padding:1px 8px;font-size:12px;margin:0 4px 3px 0;white-space:nowrap}
+  .addr{font-weight:500}.city{color:var(--ink2);font-size:13px}.notes{color:var(--ink2);font-size:13px;max-width:340px}
+  .msg{padding:24px;color:var(--ink2)}.note{color:var(--muted);font-size:13px;margin-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Land Steal</h1>
+  <p class="sub">Commercial, flex and storage-warehouse candidates from the land listings in Williamson, Burnet, Bell, Bastrop and McLennan counties.</p>
+  <div class="nav"><a href="/">&larr; Dashboard</a><a class="on" href="/commercial.html">Commercial / Flex</a><a href="/analyzer">Deal Analyzer</a></div>
+  <div class="tiles" id="tiles"></div>
+  <div class="controls">
+    <select id="fCounty"><option value="">All counties</option></select>
+    <select id="fTier"><option value="">All tiers</option><option value="A">Tier A</option><option value="AB">Tier A + B</option></select>
+    <select id="fUse"><option value="">All uses</option></select>
+    <label>Acres <input type="number" id="fMin" placeholder="min" step="0.5"> &ndash; <input type="number" id="fMax" placeholder="max" step="0.5"></label>
+    <select id="fSort"><option value="score">Best fit first</option><option value="price">Cheapest price</option><option value="ppa">Cheapest $/acre</option><option value="bay">Cheapest land $/bay</option></select>
+    <button id="refresh">Refresh</button><span class="note" id="stamp" style="margin:0"></span>
+  </div>
+  <div class="tablewrap"><div id="out" class="msg">Loading candidates...</div></div>
+  <p class="note"><strong>How it scores:</strong> 1.5&ndash;15 acres (+3), highway / FM / frontage / corner access (+3), listed or described as commercial, industrial or flex (+3), $20k&ndash;120k per acre (+1), minus 3 for HOA, gated, lake, estate or subdivision signals. Tier A = score 8+, B = 6&ndash;7, C = 4&ndash;5. Same address is shown once.<br>
+  <strong>Bay estimate (rough):</strong> contract-bay storage at about 38% lot coverage, 225 sq ft per bay, $105 per bay per month, 85% occupancy. It is a screening number only: it ignores zoning, septic or utilities, drainage, driveway permits and construction cost. Verify each parcel before acting.</p>
+</div>
+<script>
+(function(){
+  var URL_='https://yroriuzymrjfpulqiypm.supabase.co';
+  var KEY='sb_publishable_an9CcKBmDsroOm9ztCALyQ_tWba_Y2O';
+  var rows=[];
+  function $(i){return document.getElementById(i);}
+  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function money(n){return n==null?'-':'$'+Math.round(n).toLocaleString('en-US');}
+  function bays(r){return r.acres?Math.floor(r.acres*43560*0.38/225):null;}
+  function perBay(r){var b=bays(r);return b?r.price_usd/b:null;}
+  function gross(r){var b=bays(r);return b?b*105*12*0.85:null;}
+  function load(){
+    $('out').className='msg';$('out').textContent='Loading candidates...';
+    fetch(URL_+'/rest/v1/commercial_candidates?select=*&limit=1000',{headers:{apikey:KEY,Authorization:'Bearer '+KEY}})
+      .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
+      .then(function(d){rows=d.map(function(r){['acres','price_usd','price_per_acre_usd','score'].forEach(function(k){if(r[k]!=null)r[k]=+r[k];});return r;});init();render();$('stamp').textContent='Updated '+new Date().toLocaleTimeString();})
+      .catch(function(e){$('out').textContent='Could not load candidates ('+e.message+').';});
+  }
+  function fill(sel,vals){var cur=sel.value;var first=sel.options[0];sel.innerHTML='';sel.appendChild(first);vals.forEach(function(v){var o=document.createElement('option');o.value=v;o.textContent=v;sel.appendChild(o);});sel.value=cur;}
+  function uniq(k){var s={};rows.forEach(function(r){if(r[k])s[r[k]]=1;});return Object.keys(s).sort();}
+  function init(){fill($('fCounty'),uniq('county'));fill($('fUse'),uniq('best_use'));}
+  function filtered(){
+    var c=$('fCounty').value,t=$('fTier').value,u=$('fUse').value,mn=parseFloat($('fMin').value),mx=parseFloat($('fMax').value);
+    var out=rows.filter(function(r){
+      if(c&&r.county!==c)return false;
+      if(t==='A'&&r.tier!=='A')return false;
+      if(t==='AB'&&r.tier==='C')return false;
+      if(u&&r.best_use!==u)return false;
+      if(!isNaN(mn)&&!(r.acres>=mn))return false;
+      if(!isNaN(mx)&&!(r.acres<=mx))return false;
+      return true;});
+    var s=$('fSort').value;
+    out.sort(function(a,b){
+      if(s==='price')return a.price_usd-b.price_usd;
+      if(s==='ppa')return (a.price_per_acre_usd||9e12)-(b.price_per_acre_usd||9e12);
+      if(s==='bay')return (perBay(a)||9e12)-(perBay(b)||9e12);
+      return b.score-a.score||(a.price_per_acre_usd||9e12)-(b.price_per_acre_usd||9e12);});
+    return out;
+  }
+  function render(){
+    var f=filtered();
+    var ppa=f.map(function(r){return r.price_per_acre_usd;}).filter(Boolean).sort(function(a,b){return a-b;});
+    var med=ppa.length?ppa[Math.floor(ppa.length/2)]:null;
+    var tiles=[['Candidates',f.length],['Tier A',f.filter(function(r){return r.tier==='A';}).length],['Hwy / road access',f.filter(function(r){return r.hwy_access;}).length],['Listed commercial',f.filter(function(r){return r.listed_commercial;}).length],['Median $/acre',money(med)]];
+    $('tiles').innerHTML=tiles.map(function(t){return '<div class="tile"><div class="k">'+t[0]+'</div><div class="v">'+t[1]+'</div></div>';}).join('');
+    if(!f.length){$('out').className='msg';$('out').textContent='No candidates match these filters.';return;}
+    $('out').className='';
+    var body=f.map(function(r){
+      var q=encodeURIComponent(r.address+', '+(r.city||'')+', TX');
+      var chips=(r.hwy_access?'<span class="chip">Road / hwy access</span>':'')+(r.listed_commercial?'<span class="chip">Described commercial</span>':'')+(r.status==='price_drop'?'<span class="chip">Price drop</span>':'');
+      var b=bays(r),g=gross(r),pb=perBay(r);
+      return '<tr><td><span class="tier t'+esc(r.tier)+'">'+esc(r.tier)+'</span></td>'+
+        '<td><div class="addr"><a href="https://www.google.com/maps/search/?api=1&query='+q+'" target="_blank" rel="noopener">'+esc(r.address)+'</a></div><div class="city">'+esc(r.city||'')+' &middot; '+esc(r.county)+' Co. &middot; '+esc(r.source||'')+'</div></td>'+
+        '<td class="num">'+(r.acres!=null?r.acres.toLocaleString('en-US',{maximumFractionDigits:2}):'-')+'</td>'+
+        '<td class="num">'+money(r.price_usd)+'</td><td class="num">'+money(r.price_per_acre_usd)+'</td>'+
+        '<td>'+esc(r.best_use)+'<div>'+chips+'</div></td>'+
+        '<td class="num">'+(b?b+'<div class="city">'+money(pb)+'/bay</div>':'-')+'</td>'+
+        '<td class="num">'+money(g)+'</td>'+
+        '<td class="notes">'+esc(r.notes||'')+'</td></tr>';}).join('');
+    $('out').innerHTML='<table><thead><tr><th>Tier</th><th>Property</th><th class="num">Acres</th><th class="num">Price</th><th class="num">$/acre</th><th>Best use / signals</th><th class="num">Est. bays</th><th class="num">Est. gross/yr</th><th>Notes</th></tr></thead><tbody>'+body+'</tbody></table>';
+  }
+  ['fCounty','fTier','fUse','fMin','fMax','fSort'].forEach(function(i){$(i).addEventListener('input',render);});
+  $('refresh').addEventListener('click',load);
+  load();
+})();
+</script>
+</body>
+</html>
+

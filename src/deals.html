@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Land Steal - Deals</title>
+<style>
+:root{color-scheme:light dark;--bg:#f9f9f7;--ink:#0b0b0b;--mut:#6b6a66;--line:#e1e0d9;--ok:#006300;--bad:#d03b3b;--card:#fcfcfb}
+@media (prefers-color-scheme:dark){:root{--bg:#0d0d0d;--ink:#fff;--mut:#a09f98;--line:#2c2c2a;--ok:#0ca30c;--bad:#e66767;--card:#1a1a19}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:20px 16px}
+nav a{margin-right:14px;color:var(--ink);text-decoration:none;padding:6px 0;border-bottom:2px solid transparent}nav a.on{border-color:var(--ink);font-weight:600}
+h1{font-size:22px;margin:18px 0 4px}.sub{color:var(--mut);font-size:13px;margin-bottom:14px}
+.kpis{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.k{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 16px;min-width:120px}
+.k b{display:block;font-size:24px}.k span{color:var(--mut);font-size:12px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;background:var(--card);border:1px solid var(--line)}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-size:13px}
+th{background:var(--bg);font-weight:600;position:sticky;top:0}th:first-child,td:first-child{text-align:left}
+.pass{color:var(--ok);font-weight:700}.fail{color:var(--bad);font-weight:700}.c{text-align:center}
+.note{color:var(--mut);font-size:12px;margin-top:12px}
+</style></head><body><div class="wrap">
+<nav><a href="/">Residential</a><a href="/commercial">Commercial / Flex</a><a class="on" href="/deals">Deals</a><a href="/analyzer">Deal Analyzer</a></nav>
+<h1>Daily Deal Summary</h1>
+<div class="sub" id="asof">Loading...</div>
+<div class="kpis" id="kpis"></div>
+<div class="scroll"><table><thead><tr>
+<th>Property</th><th class="c">Pass / Fail</th><th>ARV</th><th>Ask / Bid</th><th>Repairs</th><th>Investment</th><th>Rent / mo</th>
+<th class="c">75% rule</th><th>Max bid @75%</th><th class="c">1% rule</th><th class="c">Hold or Sell</th><th>Score</th></tr></thead>
+<tbody id="rows"><tr><td colspan="12">Loading...</td></tr></tbody></table></div>
+<div class="note">Investment = ask + repairs + 2% closing. 75% rule: ask at or under 75% of ARV minus repairs. 1% rule: monthly rent at least 1% of investment. ARV and rent are web-comp estimates, not sold comps or photos; auction prices are opening bids, not likely winning bids. Hard money about 10% for 3-6 months; DSCR refinance for holds.</div>
+</div>
+<script>
+var URL_='https://yroriuzymrjfpulqiypm.supabase.co',KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inlyb3JpdXp5bXJqZnB1bHFpeXBtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk5MDY1MDUsImV4cCI6MjEwNTQ4MjUwNX0.A__5W6i4Ix5Gv8zmmv5RtnLB5c03JdLvdKpATkRmyKI';
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function m(v){if(v==null||v==='')return '-';v=Number(v);return (v<0?'-':'')+'$'+Math.abs(Math.round(v)).toLocaleString('en-US')}
+function yn(b){return b==null?'<span class="c">n/a</span>':b?'<span class="pass">PASS</span>':'<span class="fail">FAIL</span>'}
+fetch(URL_+'/rest/v1/rpc/get_deal_summary',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'},body:'{}'})
+.then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(d){
+  var c=d.counts||{};
+  $('asof').textContent='Updated '+new Date(d.as_of).toLocaleString();
+  $('kpis').innerHTML=[['PASS',c.PASS||0],['FAIL',c.FAIL||0],['Need estimate',c['NEEDS ESTIMATE']||0]].map(function(k){return '<div class="k"><b>'+k[1]+'</b><span>'+k[0]+'</span></div>'}).join('');
+  $('rows').innerHTML=(d.rows||[]).map(function(r){
+    var p=r.listing_url?'<a href="'+esc(r.listing_url)+'" target="_blank" rel="noopener">'+esc(r.property)+'</a>':esc(r.property);
+    var act=r.action==='SELL (fix and flip)'?'SELL':r.action==='HOLD (rent)'?'HOLD':(r.action||'-');
+    return '<tr><td>'+p+'</td><td class="c '+(r.result==='PASS'?'pass':'fail')+'">'+esc(r.result)+'</td><td>'+m(r.arv)+'</td><td>'+m(r.ask_price)+'</td><td>'+m(r.repairs)+'</td><td>'+m(r.investment)+'</td><td>'+m(r.rent)+'</td><td class="c">'+yn(r.rule_75_ok)+'</td><td>'+m(r.max_bid_75)+'</td><td class="c">'+yn(r.rule_1pct_ok)+'</td><td class="c">'+esc(act)+'</td><td>'+esc(r.deal_score)+'</td></tr>';
+  }).join('')||'<tr><td colspan="12">No estimated deals yet.</td></tr>';
+}).catch(function(e){$('asof').textContent='Could not load deals ('+e.message+')';$('rows').innerHTML='';});
+</script></body></html>
+

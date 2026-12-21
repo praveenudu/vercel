@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Land Steal - VRM REO Compare</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page:#f9f9f7; --surface:#fcfcfb;
+    --ink:#0b0b0b; --ink-2:#52514e; --muted:#898781;
+    --grid:#e1e0d9; --border:rgba(11,11,11,0.10);
+    --accent:#2a78d6; --chip:rgba(11,11,11,0.05);
+    --good:#006300; --warn:#d03b3b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page:#0d0d0d; --surface:#1a1a19;
+      --ink:#ffffff; --ink-2:#c3c2b7; --muted:#898781;
+      --grid:#2c2c2a; --border:rgba(255,255,255,0.10);
+      --accent:#3987e5; --chip:rgba(255,255,255,0.07);
+      --good:#0ca30c; --warn:#e66767;
+    }
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; padding:0; }
+  body { background:var(--page); color:var(--ink); font-family:system-ui,-apple-system,"Segoe UI",sans-serif; font-size:15px; line-height:1.45; -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:1180px; margin:0 auto; padding:24px 16px 56px; }
+  h1 { font-size:26px; margin:0 0 4px; }
+  .sub { color:var(--ink-2); margin:0 0 16px; }
+  .tabs { display:flex; flex-wrap:wrap; gap:4px; border-bottom:1px solid var(--border); margin:0 0 18px; }
+  .tabs a { padding:9px 12px; color:var(--ink-2); text-decoration:none; border-bottom:2px solid transparent; font-size:14px; }
+  .tabs a[aria-selected="true"] { color:var(--ink); border-bottom-color:var(--accent); font-weight:600; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 14px; }
+  .chip { background:var(--chip); border-radius:8px; padding:8px 12px; font-size:13px; color:var(--ink-2); }
+  .chip b { display:block; font-size:20px; color:var(--ink); }
+  input[type=search] { width:100%; max-width:420px; padding:10px 12px; font-size:15px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--ink); margin:0 0 6px; }
+  h2 { font-size:18px; margin:26px 0 4px; }
+  .note { color:var(--muted); font-size:13px; margin:0 0 10px; }
+  .scroll { overflow-x:auto; border:1px solid var(--border); border-radius:10px; background:var(--surface); }
+  table { border-collapse:collapse; width:100%; min-width:760px; font-size:14px; }
+  th,td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--grid); vertical-align:top; }
+  th { font-size:12px; text-transform:uppercase; letter-spacing:.03em; color:var(--muted); font-weight:600; white-space:nowrap; }
+  tr:last-child td { border-bottom:none; }
+  td.num, th.num { text-align:right; white-space:nowrap; }
+  .addr { font-weight:600; }
+  .addr a { color:inherit; text-decoration:none; }
+  .addr a:hover { text-decoration:underline; }
+  .city { color:var(--muted); font-size:12px; }
+  tr.main { cursor:pointer; }
+  tr.main:hover { background:var(--chip); }
+  tr.detail td { background:var(--chip); font-size:13px; color:var(--ink-2); }
+  tr.detail div { margin:2px 0; }
+  .tag { display:inline-block; font-size:11px; padding:2px 7px; border-radius:99px; background:var(--chip); color:var(--ink-2); white-space:nowrap; }
+  .tag.live { color:var(--accent); }
+  .tag.done { color:var(--warn); }
+  .below { color:var(--good); }
+  .above { color:var(--warn); }
+  .err { color:var(--warn); padding:12px; }
+  .empty { color:var(--muted); padding:14px; }
+  .foot { color:var(--muted); font-size:12px; margin-top:26px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Land Steal</h1>
+  <p class="sub">VRM bank-owned homes in Leander, Cedar Park and Round Rock: when they went under contract, how far the price came down, and how the asking $/sq ft compares with nearby sales.</p>
+  <div class="tabs" role="tablist">
+    <a href="/" role="tab" aria-selected="false">Land Steal home</a>
+    <a href="/commercial" role="tab" aria-selected="false">Commercial / Flex</a>
+    <a href="/deals" role="tab" aria-selected="false">Deals</a>
+    <a href="/bids" role="tab" aria-selected="false">Bid History</a>
+    <a href="/reo" role="tab" aria-selected="true">VRM REO Compare</a>
+    <a href="/analyzer" role="tab" aria-selected="false">Deal Analyzer</a>
+  </div>
+
+  <div class="chips" id="chips"></div>
+  <input type="search" id="q" placeholder="Filter by address, city or status" aria-label="Filter by address, city or status">
+
+  <h2>VRM listings</h2>
+  <p class="note">Newest contract first. Tap a row for the price history and sources.</p>
+  <div class="scroll" id="reoBox"><div class="empty">Loading…</div></div>
+
+  <h2>Area $/sq ft from recent sales</h2>
+  <p class="note">Single-family homes sold in the last 6 months, about 1,250 to 3,250 sq ft.</p>
+  <div class="scroll" id="areaBox"><div class="empty">Loading…</div></div>
+
+  <h2>Sold comps</h2>
+  <p class="note">Each sale used in the averages above.</p>
+  <div class="scroll" id="compBox"><div class="empty">Loading…</div></div>
+
+  <p class="foot">Texas does not publish sale prices, so contract prices on these bank-owned homes are not public, and the comp prices are the last asking price before each sale (homes usually close a few percent under that). Comps include some new builds, which run higher per sq ft than older resale homes. Square footage uses county records where VRM's figure differs. Contract dates come from Redfin and Compass listing history; a dash means no source showed one. Checked Dec 19, 2026.</p>
+</div>
+
+<script>
+(function(){
+  var SB='https://yroriuzymrjfpulqiypm.supabase.co';
+  var KEY='sb_publishable_an9CcKBmDsroOm9ztCALyQ_tWba_Y2O';
+  function q(table, params){
+    return fetch(SB+'/rest/v1/'+table+'?'+params,{headers:{apikey:KEY,Authorization:'Bearer '+KEY}})
+      .then(function(r){ if(!r.ok) throw new Error(table+' returned HTTP '+r.status); return r.json(); });
+  }
+  function money(n){ return (n===null||n===undefined||n==='') ? '\u2014' : '$'+Math.round(Number(n)).toLocaleString('en-US'); }
+  function num(n){ return (n===null||n===undefined||n==='') ? '\u2014' : Math.round(Number(n)).toLocaleString('en-US'); }
+  function dshort(s){ if(!s) return '\u2014'; var d=new Date(s+'T12:00:00'); return d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}); }
+  function el(tag, text, cls){ var e=document.createElement(tag); if(text!==undefined&&text!==null) e.textContent=text; if(cls) e.className=cls; return e; }
+  function cell(tr, text, cls){ var td=el('td',text,cls); tr.appendChild(td); return td; }
+  function head(cols){
+    var thead=document.createElement('thead'), tr=document.createElement('tr');
+    cols.forEach(function(c){ tr.appendChild(el('th',c[0],c[1]||'')); });
+    thead.appendChild(tr); return thead;
+  }
+  function mount(boxId, table){ var box=document.getElementById(boxId); box.innerHTML=''; box.appendChild(table); }
+  function fail(boxId, msg){ var box=document.getElementById(boxId); box.innerHTML=''; box.appendChild(el('div',msg,'err')); }
+  function emptyBox(boxId, msg){ var box=document.getElementById(boxId); box.innerHTML=''; box.appendChild(el('div',msg,'empty')); }
+  function safeUrl(u){ return (typeof u==='string' && /^https:\/\/vrmproperties\.com\//.test(u)) ? u : null; }
+
+  var state={reo:[],area:[],comps:[]};
+  var filterText='';
+  function match(parts){ if(!filterText) return true; return parts.join(' ').toLowerCase().indexOf(filterText)!==-1; }
+
+  function statusTag(s){
+    var span=el('span',s||'','tag');
+    if(/contract/i.test(s)) span.className+=' live';
+    if(/sold|off/i.test(s)) span.className+=' done';
+    return span;
+  }
+  function cut(r){
+    if(!r.original_list_price || !r.current_ask) return '\u2014';
+    var p=Math.round((1 - r.current_ask/r.original_list_price)*100);
+    return p>0 ? p+'% off' : '\u2014';
+  }
+
+  function renderReo(){
+    var rows=state.reo.filter(function(r){ return match([r.address,r.city,r.zip,r.vrm_status]); });
+    if(!rows.length){ emptyBox('reoBox', state.reo.length ? 'No matches.' : 'No VRM listings loaded.'); return; }
+    var t=document.createElement('table');
+    t.appendChild(head([['Property'],['Status'],['Went under contract','num'],['Days on market','num'],['First asked','num'],['Asking now','num'],['Cut','num'],['Sq ft','num'],['Ask $/sq ft','num'],['Similar-size sales $/sq ft','num'],['Ask vs area','num']]));
+    var tb=document.createElement('tbody');
+    rows.forEach(function(r){
+      var tr=document.createElement('tr'); tr.className='main';
+      var td=document.createElement('td');
+      var a=el('div',null,'addr'); var u=safeUrl(r.vrm_url);
+      if(u){ var link=el('a',r.address); link.href=u; link.target='_blank'; link.rel='noopener noreferrer'; link.addEventListener('click',function(e){e.stopPropagation();}); a.appendChild(link); } else { a.textContent=r.address; }
+      td.appendChild(a); td.appendChild(el('div',[r.city,r.zip].filter(Boolean).join(' '),'city')); tr.appendChild(td);
+      var st=document.createElement('td'); st.appendChild(statusTag(r.vrm_status)); tr.appendChild(st);
+      cell(tr, r.sold_date ? 'Sold '+dshort(r.sold_date) : dshort(r.pending_date),'num');
+      cell(tr, num(r.dom),'num');
+      cell(tr, money(r.original_list_price),'num');
+      cell(tr, money(r.current_ask),'num');
+      cell(tr, cut(r),'num');
+      cell(tr, num(r.sqft),'num');
+      cell(tr, r.ask_ppsf ? '$'+r.ask_ppsf : '\u2014','num');
+      cell(tr, r.size_band_avg_ppsf ? '$'+r.size_band_avg_ppsf+' ('+r.size_band_comps+')' : '\u2014','num');
+      var v=cell(tr, (r.ask_vs_area_pct===null||r.ask_vs_area_pct===undefined) ? '\u2014' : (r.ask_vs_area_pct>0?'+':'')+r.ask_vs_area_pct+'%','num');
+      if(r.ask_vs_area_pct!==null && r.ask_vs_area_pct!==undefined){ v.className+= (r.ask_vs_area_pct<0?' below':' above'); }
+      tb.appendChild(tr);
+      var dt=document.createElement('tr'); dt.className='detail'; dt.style.display='none';
+      var d=document.createElement('td'); d.colSpan=11;
+      [['Beds / baths', [r.beds, r.baths].map(function(x){return x===null?'\u2014':x;}).join(' / ')],
+       ['First listed', r.original_list_date ? dshort(r.original_list_date)+' at '+money(r.original_list_price) : '\u2014'],
+       ['Price history', r.price_cuts],
+       ['VRM price on Oct 8 upload', money(r.vrm_price_oct8)],
+       ['Contract', r.pending_note],
+       ['Contract price', r.contract_price ? money(r.contract_price) : r.contract_price_note],
+       ['Days on market', r.dom_note],
+       ['Sq ft', r.sqft_note],
+       ['Sources', r.source_notes]].forEach(function(p){
+        if(p[1]){ var line=el('div'); line.appendChild(el('b',p[0]+': ')); line.appendChild(document.createTextNode(p[1])); d.appendChild(line); }
+      });
+      dt.appendChild(d); tb.appendChild(dt);
+      tr.addEventListener('click',function(){ dt.style.display = dt.style.display==='none' ? '' : 'none'; });
+    });
+    t.appendChild(tb); mount('reoBox',t);
+  }
+
+  function renderArea(){
+    if(!state.area.length){ emptyBox('areaBox','No comp data yet.'); return; }
+    var t=document.createElement('table');
+    t.appendChild(head([['City'],['Sales','num'],['Average $/sq ft','num'],['Median $/sq ft','num'],['Sold between','num']]));
+    var tb=document.createElement('tbody');
+    state.area.forEach(function(r){
+      var tr=document.createElement('tr');
+      cell(tr,r.city,'addr'); cell(tr,String(r.comps),'num'); cell(tr,'$'+r.avg_ppsf,'num'); cell(tr,'$'+r.median_ppsf,'num');
+      cell(tr,dshort(r.from_date)+' to '+dshort(r.to_date),'num');
+      tb.appendChild(tr);
+    });
+    t.appendChild(tb); mount('areaBox',t);
+  }
+
+  function renderComps(){
+    var rows=state.comps.filter(function(r){ return match([r.address,r.city]); });
+    if(!rows.length){ emptyBox('compBox', state.comps.length ? 'No matches.' : 'No comps yet.'); return; }
+    var t=document.createElement('table');
+    t.appendChild(head([['Address'],['City'],['Sold','num'],['Last asking','num'],['Beds / baths','num'],['Sq ft','num'],['$/sq ft','num']]));
+    var tb=document.createElement('tbody');
+    rows.forEach(function(r){
+      var tr=document.createElement('tr');
+      cell(tr,r.address,'addr'); cell(tr,r.city); cell(tr,dshort(r.sold_date),'num'); cell(tr,money(r.last_list_price),'num');
+      cell(tr,r.beds+' / '+r.baths,'num'); cell(tr,num(r.sqft),'num'); cell(tr,'$'+Math.round(r.last_list_price/r.sqft),'num');
+      tb.appendChild(tr);
+    });
+    t.appendChild(tb); mount('compBox',t);
+  }
+
+  function renderChips(){
+    var chips=document.getElementById('chips'); chips.innerHTML='';
+    var uc=state.reo.filter(function(r){return /contract/i.test(r.vrm_status||'');}).length;
+    var sold=state.reo.filter(function(r){return /sold/i.test(r.vrm_status||'');}).length;
+    var avail=state.reo.filter(function(r){return /for sale|coming/i.test(r.vrm_status||'');}).length;
+    var dom=state.reo.filter(function(r){return r.dom;}).map(function(r){return Number(r.dom);});
+    var avgDom=dom.length? Math.round(dom.reduce(function(a,b){return a+b;},0)/dom.length) : null;
+    [[String(uc),'under contract'],[String(sold),'sold'],[String(avail),'still available'],[avgDom===null?'\u2014':avgDom+' days','avg days to contract']].forEach(function(p){
+      var c=el('div',null,'chip'); c.appendChild(el('b',p[0])); c.appendChild(document.createTextNode(p[1])); chips.appendChild(c);
+    });
+  }
+
+  document.getElementById('q').addEventListener('input',function(e){
+    filterText=String(e.target.value||'').trim().toLowerCase();
+    renderReo(); renderComps();
+  });
+
+  Promise.all([
+    q('vrm_reo_compare_view','select=*&order=pending_date.desc.nullslast,sold_date.desc.nullslast,city.asc&limit=500'),
+    q('vrm_reo_area_stats','select=*&order=city.asc'),
+    q('vrm_reo_comps','select=*&order=city.asc,sold_date.desc&limit=1000')
+  ]).then(function(res){
+    state.reo=res[0]; state.area=res[1]; state.comps=res[2];
+    renderChips(); renderReo(); renderArea(); renderComps();
+  }).catch(function(e){
+    ['reoBox','areaBox','compBox'].forEach(function(id){ fail(id,'Could not load: '+e.message); });
+  });
+})();
+</script>
+</body>
+</html>
+
