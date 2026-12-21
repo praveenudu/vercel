@@ -56,6 +56,8 @@ tbody tr{cursor:pointer}tbody tr:hover{background:#f2f8f4}
 .err{color:var(--fail)}
 .pill{display:inline-block;padding:3px 9px;border:1px solid var(--line);border-radius:99px;font-size:13px;cursor:pointer;background:#fff}
 .pill:hover{border-color:var(--accent)}
+.arvout{margin-top:12px;font-size:14px}.arvbig{font-size:22px;font-weight:700}.arvsub{color:#6b6a66;font-size:13px;margin:2px 0}.arvbtn{margin:6px 0}
+#arvCard details{margin-top:8px}#arvCard table{font-size:12px}#arvCard td,#arvCard th{padding:4px 8px}
 </style>
 </head>
 <body>
@@ -77,6 +79,15 @@ tbody tr{cursor:pointer}tbody tr:hover{background:#f2f8f4}
 <h2>Property details (from your deal data)</h2>
 <div class="static" id="staticBox"></div>
 <div class="row" style="margin-top:10px" id="presets"></div>
+</div>
+<div class="card" id="arvCard">
+<h2>ARV estimate (comps for this ZIP / area)</h2>
+<div class="fields">
+<div><label>Sq ft</label><input type="text" id="arvSqft" inputmode="numeric" placeholder="Living area"></div>
+<div><label>Condition (sets repairs)</label><select id="arvCond"><option value="light">Light - $15 / sq ft</option><option value="medium" selected>Medium - $30 / sq ft</option><option value="high">Heavy - $50 / sq ft</option></select></div>
+<div style="grid-column:1/-1"><label>Location of the property</label><select id="arvLoc"></select></div>
+</div>
+<div class="arvout" id="arvOut">Pick a property, or enter a ZIP or city below.</div>
 </div>
 <div class="grid">
 <div>
@@ -181,7 +192,7 @@ var f=el('div',null,'fields');
 g[1].forEach(function(x){
 var w=el('div');var l=el('label',x[1]);var i=document.createElement('input');i.type='text';i.setAttribute('data-k',x[0]);i.setAttribute('inputmode','decimal');
 if(x[2]==='text')i.removeAttribute('inputmode');
-i.addEventListener('input',function(){S[x[0]]=parseIn(i.value,x[2]);render();});
+i.addEventListener('input',function(){S[x[0]]=parseIn(i.value,x[2]);if(x[0]==='arv_base'){ARV.src='user';}if(x[0]==='repair_budget'){ARV.repTouched=true;}render();});
 i.addEventListener('blur',function(){i.value=fmtIn(S[x[0]],x[2]);});
 w.appendChild(l);w.appendChild(i);f.appendChild(w);
 });
@@ -223,6 +234,7 @@ return t?JSON.parse(t):null;
 function reset(){
 S=Object.assign({},DEFAULTS);M=Object.assign({},META);HIDDEN={};prop=null;
 $('staticCard').style.display='none';
+arvReset();
 }
 function applyAssumptions(a){
 if(!a)return;
@@ -244,7 +256,7 @@ reset();prop=p;HIDDEN={deal_analysis_id:p.id,county:p.county,beds:p.beds,baths:p
 M.address=p.address||'';M.city=p.city||'';M.zip=p.zip||'';
 S.ask_price=nn(p.ask_price);S.arv_base=nn(p.arv_est);S.rent_monthly=nn(p.rent_est);
 var lv=(p.repair_level||'medium').toLowerCase();var rb=nn(p['repair_'+lv]);if(rb==null)rb=nn(p.repair_medium);S.repair_budget=rb;
-showStatic(p);$('hits').textContent='';syncInputs();render();
+showStatic(p);$('hits').textContent='';syncInputs();render();arvOnPick(p);
 }
 var tm=null;
 $('q').addEventListener('input',function(){
@@ -252,9 +264,9 @@ clearTimeout(tm);var q=this.value.trim();var h=$('hits');
 if(q.length<3){h.textContent='';$('searchMsg').textContent='';return;}
 tm=setTimeout(async function(){
 try{
-var res=await rpc('analyzer_search',{q:q});h.textContent='';
+var res=await rpc('analyzer_search',{q:q});h.textContent='';res=dedupeHits(res);
 $('searchMsg').textContent=res.length?'':'No match in your deal data. Use "Enter manually".';
-res.forEach(function(p){var d=el('div',null,'hit');d.appendChild(el('div',p.address+(p.city?', '+p.city:'')+(p.zip?' '+p.zip:'')));
+res.forEach(function(p){var d=el('div',null,'hit');d.appendChild(el('div',hitTitle(p)));
 d.appendChild(el('small',[p.county,usd(nn(p.ask_price)),p.status].filter(Boolean).join(' | ')));d.addEventListener('click',function(){pick(p);});h.appendChild(d);});
 }catch(e){$('searchMsg').textContent='Search failed: '+e.message;$('searchMsg').className='msg err';}
 },300);
@@ -301,11 +313,103 @@ reset();
 Object.keys(TYPE).forEach(function(k){S[k]=d[k]===undefined?null:d[k];if(TYPE[k]!=='text'&&S[k]!==null)S[k]=Number(S[k]);});
 Object.keys(META).forEach(function(k){M[k]=d[k]==null?'':d[k];});M.id=d.id;
 HIDDEN={deal_analysis_id:d.deal_analysis_id,county:d.county,beds:d.beds,baths:d.baths,sqft:d.sqft,listing_url:d.listing_url};
-syncInputs();render();window.scrollTo({top:0,behavior:'smooth'});
+syncInputs();render();ARV.src='user';ARV.repTouched=true;ARV.sqft=nn(d.sqft);$('arvSqft').value=ARV.sqft?String(ARV.sqft):'';arvRecalc();window.scrollTo({top:0,behavior:'smooth'});
 $('saveMsg').textContent='Editing a saved deal. Press Save to update it.';
 }
+/* ---- search display helpers ---- */
+function dedupeHits(res){var best={};res.forEach(function(p){var k=String(p.address||'').toLowerCase().replace(/\s+/g,' ').trim()+'|'+String(p.city||'').toLowerCase();if(!best[k]||Number(p.id)>Number(best[k].id))best[k]=p;});return Object.keys(best).map(function(k){return best[k];});}
+function hitTitle(p){var t=p.address||'',lc=t.toLowerCase();if(p.city&&lc.indexOf(String(p.city).toLowerCase())<0)t+=', '+p.city;if(p.zip&&t.indexOf(p.zip)<0)t+=' '+p.zip;return t;}
+/* ---- ARV estimate from comps ---- */
+var COMPS=[],LISTS=[];
+var LOC=[['std','Standard suburb',0],['premium','Well-kept, managed community',0.03],['corner','Corner lot',-0.02],['commercial','Near commercial / mixed use',-0.05],['distressed','Poorly managed / distressed community',-0.10]];
+var RATE={light:15,medium:30,high:50};
+var CLOSE_ADJ=-0.03;
+var ARV={sqft:null,cond:'medium',loc:'std',src:null,repTouched:false,res:null};
+function arvReset(){ARV.sqft=null;ARV.cond='medium';ARV.loc='std';ARV.src=null;ARV.repTouched=false;ARV.res=null;
+if($('arvSqft'))$('arvSqft').value='';if($('arvCond'))$('arvCond').value='medium';if($('arvLoc'))$('arvLoc').value='std';if($('arvOut'))$('arvOut').textContent='Pick a property, or enter a ZIP or city below.';}
+function med(a){a=a.slice().sort(function(x,y){return x-y;});var n=a.length;return n?(n%2?a[(n-1)/2]:(a[n/2-1]+a[n/2])/2):null;}
+async function loadComps(){
+var h={apikey:KEY,Authorization:'Bearer '+KEY};
+try{var a=await fetch(URL_+'/rest/v1/vrm_reo_comps?select=address,city,last_list_price,sold_date,beds,baths,sqft&limit=1000',{headers:h});COMPS=a.ok?await a.json():[];}catch(e){}
+try{var b=await fetch(URL_+'/rest/v1/reo_listings?select=address,city,zip,county,price_usd,beds,baths,sqft,status&price_usd=gt.0&limit=2000',{headers:h});LISTS=b.ok?await b.json():[];}catch(e){}
+arvRecalc();
+}
+function pickSet(rows,sf){ // rows: {price,sqft,label,when}; prefer size-matched comps
+var pool=rows.filter(function(r){return r.price>0&&r.sqft>300;});
+if(sf){var t=pool.filter(function(r){return Math.abs(r.sqft-sf)/sf<=0.30;});if(t.length>=3)return t;t=pool.filter(function(r){return Math.abs(r.sqft-sf)/sf<=0.50;});if(t.length>=3)return t;}
+return pool;}
+function estimateArv(sub){
+var zip=String(sub.zip||'').trim().slice(0,5),city=String(sub.city||'').trim().toLowerCase(),county=String(sub.county||'').trim().toLowerCase(),sf=nn(sub.sqft);
+if(!city&&zip){var m0=LISTS.filter(function(r){return r.zip===zip&&r.city;})[0];if(m0)city=String(m0.city).toLowerCase();}
+var cutoff=Date.now()-183*864e5;
+function listRows(f){return LISTS.filter(f).map(function(r){return {price:Number(r.price_usd),sqft:Number(r.sqft),label:r.address+', '+(r.city||''),when:r.status||'listed'};});}
+var soldRows=COMPS.filter(function(r){return String(r.city||'').toLowerCase()===city&&city&&new Date(r.sold_date+'T12:00:00').getTime()>=cutoff;}).map(function(r){return {price:Number(r.last_list_price),sqft:Number(r.sqft),label:r.address+', '+r.city,when:'sold '+r.sold_date};});
+var sets=[
+['sold',soldRows,0.05,CLOSE_ADJ,'sold comps in '+(sub.city||city)+', last 6 months','Good','Fair'],
+['zip',listRows(function(r){return zip&&r.zip===zip;}),0.10,0,'listings in ZIP '+zip,'Fair','Low'],
+['city',listRows(function(r){return city&&String(r.city||'').toLowerCase()===city;}),0.10,0,'listings in '+(sub.city||city),'Low','Low'],
+['county',listRows(function(r){return county&&String(r.county||'').toLowerCase()===county;}),0.10,0,'listings in '+(sub.county||county)+' County','Low','Low']
+];
+for(var i=0;i<sets.length;i++){
+var st=sets[i],use=pickSet(st[1],sf);
+if(use.length<3)continue;
+var res=build(use,sf,st[2],st[3]);res.method=st[0];res.basis=use.length+' '+st[4]+(sf?', median $'+Math.round(res.ppsf)+'/sq ft':', median price (no sq ft entered)');
+res.conf=use.length>=5?st[5]:st[6];if(st[0]!=='sold'&&use.length<5)res.conf='Low';return res;}
+var all=soldRows.concat(COMPS.map(function(r){return {price:Number(r.last_list_price),sqft:Number(r.sqft),label:r.address+', '+r.city,when:'sold '+r.sold_date};}),listRows(function(){return true;}));
+var use2=pickSet(all,sf);
+if(!use2.length)return null;
+var r2=build(use2,sf,0.15,0);r2.method='region';r2.basis='No local comps found. Using the middle of '+use2.length+' comps from all areas in your data'+(sf?', median $'+Math.round(r2.ppsf)+'/sq ft':'')+'. Treat as a rough placeholder.';r2.conf='Very low';return r2;
+}
+function build(use,sf,band,adj){
+var pp=use.map(function(r){return r.price/r.sqft;}),ppsf=med(pp);
+var base=sf?ppsf*sf:med(use.map(function(r){return r.price;}));
+var v=base*(1+adj);
+return {arv:v,low:v*(1-band),high:v*(1+band),band:band,adj:adj,ppsf:ppsf,n:use.length,medSqft:med(use.map(function(r){return r.sqft;})),comps:use.slice(0,12)};
+}
+function locPct(){var k=ARV.loc;for(var i=0;i<LOC.length;i++)if(LOC[i][0]===k)return LOC[i][2];return 0;}
+function arvOnPick(p){
+ARV.sqft=nn(p.sqft);ARV.cond=String(p.repair_level||'medium').toLowerCase();if(!RATE[ARV.cond])ARV.cond='medium';
+ARV.src=nn(p.arv_est)!==null?'deal':null;ARV.repTouched=false;
+$('arvSqft').value=ARV.sqft?String(ARV.sqft):'';$('arvCond').value=ARV.cond;
+if(ARV.sqft)HIDDEN.sqft=ARV.sqft;
+arvRecalc();
+}
+function arvRecalc(){
+var out=$('arvOut');if(!out)return;
+var sub={zip:M.zip,city:M.city,county:HIDDEN.county||(prop&&prop.county)||'',sqft:ARV.sqft};
+if(!String(sub.zip||'').trim()&&!String(sub.city||'').trim()){out.textContent='Pick a property, or enter a ZIP or city below.';return;}
+if(!COMPS.length&&!LISTS.length){out.textContent='Loading comps...';return;}
+var r=estimateArv(sub);ARV.res=r;
+if(!r){out.textContent='No comps available.';return;}
+var lp=locPct();
+var base=Math.round(r.arv/1000)*1000;
+var usedBase=(ARV.src==='user')?null:(ARV.src==='deal'&&nn(S.arv_base)!==null?'deal':'comps');
+if(usedBase==='comps'){S.arv_base=base;S.arv_adjust_pct=lp;}
+// repairs from condition
+var sfx=ARV.sqft||r.medSqft||0;
+if(!ARV.repTouched){var pre=prop?nn(prop['repair_'+ARV.cond]):null;var rb=pre!==null?pre:(sfx?Math.round(sfx*RATE[ARV.cond]/100)*100:null);if(rb!==null)S.repair_budget=rb;}
+syncInputs();render();
+// panel text
+out.textContent='';
+var big=el('div',null,'arvbig');big.textContent='ARV '+usd(base*(1+lp))+'  ';var cf=el('span','('+r.conf+' confidence)','tag need');big.appendChild(cf);out.appendChild(big);
+out.appendChild(el('div','Range '+usd(r.low*(1+lp))+' to '+usd(r.high*(1+lp))+' (comp value '+usd(base)+', plus or minus '+Math.round(r.band*100)+'%)','arvsub'));
+out.appendChild(el('div','Based on '+r.basis+(r.adj?'. Sold comps show last asking price, adjusted '+Math.round(r.adj*100)+'% toward closing price':'')+'.','arvsub'));
+out.appendChild(el('div','Location adjustment '+(lp>=0?'+':'')+Math.round(lp*100)+'% applied through the ARV adjuster field below. Repairs '+usd(S.repair_budget)+' ('+ARV.cond+(ARV.sqft?'':', sq ft estimated from comps')+').','arvsub'));
+if(!ARV.sqft)out.appendChild(el('div','Enter the sq ft above for a sharper number.','arvsub'));
+if(usedBase==='deal'||ARV.src==='user'){var note=usedBase==='deal'?'The ARV field currently uses your saved deal estimate ('+usd(S.arv_base)+'). ':'The ARV field was typed by hand. ';out.appendChild(el('div',note+'Comps say '+usd(base)+'.','arvsub'));var b=el('button','Use the comps ARV','ghost arvbtn');b.type='button';b.addEventListener('click',function(){ARV.src='comps';arvRecalc();});out.appendChild(b);}
+var dt=document.createElement('details');dt.appendChild(el('summary','Comps used ('+r.comps.length+(r.n>r.comps.length?' of '+r.n:'')+')'));
+var t=document.createElement('table');var hr=document.createElement('tr');['Property','Price','Sq ft','$/sq ft','Status'].forEach(function(h){hr.appendChild(el('th',h));});t.appendChild(hr);
+r.comps.forEach(function(c){var tr=document.createElement('tr');tr.appendChild(el('td',c.label));tr.appendChild(el('td',usd(c.price)));tr.appendChild(el('td',String(c.sqft)));tr.appendChild(el('td','$'+Math.round(c.price/c.sqft)));tr.appendChild(el('td',c.when));t.appendChild(tr);});
+dt.appendChild(t);out.appendChild(dt);
+}
+LOC.forEach(function(l){var o=document.createElement('option');o.value=l[0];o.textContent=l[1]+' ('+(l[2]>=0?'+':'')+Math.round(l[2]*100)+'%)';$('arvLoc').appendChild(o);});
+$('arvSqft').addEventListener('input',function(){var v=parseIn(this.value,'num');ARV.sqft=v&&v>0?v:null;if(ARV.sqft)HIDDEN.sqft=ARV.sqft;clearTimeout(arvTm);arvTm=setTimeout(arvRecalc,250);});
+$('arvCond').addEventListener('change',function(){ARV.cond=this.value;ARV.repTouched=false;arvRecalc();});
+$('arvLoc').addEventListener('change',function(){ARV.loc=this.value;S.arv_adjust_pct=locPct();syncInputs();arvRecalc();});
+var arvTm=null;
+document.addEventListener('input',function(e){var k=e.target.getAttribute&&e.target.getAttribute('data-m');if(k==='zip'||k==='city'){clearTimeout(arvTm);arvTm=setTimeout(arvRecalc,300);}});
 (async function init(){
-buildFields();
+buildFields();loadComps();
 try{var p=localStorage.getItem('da_pass');if(p)$('pass').value=p;}catch(e){}
 try{applyAssumptions(await rpc('analyzer_assumptions'));}catch(e){}
 reset();syncInputs();render();
