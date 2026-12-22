@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deal Analyzer Demo</title>
+<meta name="claude:search" content="Interactive demo of a real estate deal analyzer using made-up sample properties. Pick a sample, change asking price, repairs, ARV, lender and closing assumptions, and watch flip and rental pass or fail results update. Similar to a fix-and-flip calculator.">
+<style>
+:root{--bg:#f6f7f4;--card:#fff;--ink:#1d2320;--mute:#66706a;--line:#dfe3dc;--accent:#2f6b4f;--pass:#1f7a45;--passbg:#e3f4ea;--fail:#b3261e;--failbg:#fbe9e7;--warn:#8a6100;--warnbg:#fff4d6}
+@media(prefers-color-scheme:dark){:root{--bg:#141815;--card:#1c221e;--ink:#e8ece9;--mute:#9aa59e;--line:#2d3630;--accent:#5fb48a;--pass:#6fd09a;--passbg:#1d3a2b;--fail:#ff8a80;--failbg:#3d2321;--warn:#e8c066;--warnbg:#3a3015}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:#1f3a2e;color:#fff;padding:12px 16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+header h1{font-size:17px;margin:0;font-weight:650}
+.badge{background:#f5c542;color:#3a2c00;font-size:12px;font-weight:700;padding:3px 9px;border-radius:99px}
+.banner{background:var(--warnbg);color:var(--warn);padding:8px 16px;font-size:13.5px;border-bottom:1px solid var(--line)}
+main{max-width:1100px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.card h2{font-size:13.5px;margin:0 0 10px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+</style>
+<header>
+<h1>Deal Analyzer</h1><span class="badge">DEMO</span>
+</header>
+<div class="banner">Every property, price and number on this page is made up for the demo. No real listings, sellers or deals are shown.</div>
+<main id="v-analyzer">
+<style>
+.grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:1fr}}
+.sticky{position:sticky;top:8px}
+.samples{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.sample{padding:9px 11px;border:1px solid var(--line);border-radius:8px;cursor:pointer;background:var(--card);color:var(--ink);text-align:left;font:inherit}
+.sample:hover,.sample.on{border-color:var(--accent)}
+.sample.on{background:var(--passbg)}
+.sample small{display:block;color:var(--mute)}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px}
+@media(max-width:520px){.fields{grid-template-columns:1fr}}
+label{display:block;font-size:12.5px;color:var(--mute);margin-bottom:2px}
+input[type=text]{width:100%;padding:8px 9px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink);font:inherit}
+.grp{margin-bottom:14px}
+.grp h3{font-size:13.5px;margin:0 0 7px;border-bottom:1px solid var(--line);padding-bottom:4px}
+.verdict{padding:12px 14px;border-radius:9px;font-size:18px;font-weight:700;margin-bottom:10px}
+.verdict.pass{background:var(--passbg);color:var(--pass)}.verdict.fail{background:var(--failbg);color:var(--fail)}.verdict.need{background:var(--warnbg);color:var(--warn)}
+.kv{display:grid;grid-template-columns:1fr auto;gap:3px 12px;font-size:14px}
+.kv div:nth-child(even){text-align:right;font-variant-numeric:tabular-nums}
+.kv .tot{font-weight:650;border-top:1px solid var(--line);padding-top:3px}
+.chk{list-style:none;margin:8px 0 0;padding:0;font-size:14px}.chk li{padding:2px 0}
+.ok{color:var(--pass)}.no{color:var(--fail)}
+.static{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px 12px;font-size:14px}
+.static b{display:block;font-size:12px;color:var(--mute);font-weight:500}
+.pill{display:inline-block;padding:3px 9px;border:1px solid var(--line);border-radius:99px;font-size:13px;cursor:pointer;background:var(--card);color:var(--ink);font-family:inherit}
+.pill:hover{border-color:var(--accent)}
+.msg{font-size:13px;color:var(--mute)}
+.r2{margin:14px 0 8px}
+button.ghost{padding:7px 12px;border-radius:7px;border:1px solid var(--accent);background:var(--card);color:var(--accent);cursor:pointer;font:inherit}
+</style>
+<div class="card">
+<h2>1. Pick a sample property</h2>
+<div class="samples" id="samples"></div>
+<div style="margin-top:8px"><button id="btnReset" class="ghost" type="button">Reset numbers to the sample</button></div>
+</div>
+<div class="card" id="staticCard">
+<h2>Property details (sample)</h2>
+<div class="static" id="staticBox"></div>
+<div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center" id="presets"></div>
+</div>
+<div class="grid">
+<div class="card"><h2>2. Adjust the numbers</h2><div id="fieldGroups"></div></div>
+<div class="sticky"><div class="card" id="results" aria-live="polite"></div></div>
+</div>
+</main>
+<script>
+(function(){
+'use strict';
+var GROUPS=[
+['Price and ARV',[['ask_price','Asking price','usd'],['offer_price','Your offer','usd'],['arv_base','ARV (base estimate)','usd'],['arv_adjust_pct','ARV adjuster (+/- %)','pct'],['sale_price_override','Sale price override','usd'],['mao_low_pct','Max-bid rule, low (% of ARV)','pct'],['mao_high_pct','Max-bid rule, high (% of ARV)','pct']]],
+['Repairs',[['repair_budget','Repair budget','usd'],['repair_adjust_pct','Repair adjuster (+/- %)','pct'],['contingency_pct','Contingency %','pct']]],
+['Lender and financing',[['loan_pct_purchase','Lender % of purchase','pct'],['loan_pct_rehab','Lender % of repairs','pct'],['max_ltv_arv','Max loan % of ARV','pct'],['interest_rate','Interest rate','pct'],['points_pct','Points %','pct']]],
+['Holding and closing',[['hold_months','Hold months','num'],['tax_pct','Property tax % / yr','pct'],['insurance_pct','Insurance % / yr','pct'],['utilities_month','Utilities / month','usd'],['buy_closing_pct','Buy-side closing % (lender, title, fees)','pct'],['sell_cost_pct','Selling cost % (both agents)','pct']]],
+['Refinance and rental',[['refi_ltv','Refinance % of ARV','pct'],['refi_rate','Refinance rate','pct'],['refi_term_years','Refinance term (years)','num'],['refi_cost_pct','Refinance cost %','pct'],['rent_monthly','Monthly rent','usd'],['vacancy_pct','Vacancy %','pct'],['mgmt_pct','Management %','pct'],['maint_pct','Maintenance %','pct']]],
+['Pass / fail rules',[['min_profit_pct','Min flip profit %','pct'],['min_profit_usd','Min flip profit $','usd'],['min_dscr','Min DSCR','num'],['rent_rule','Rent rule (% of price + repairs)','pct']]]
+];
+var TYPE={};GROUPS.forEach(function(g){g[1].forEach(function(f){TYPE[f[0]]=f[2];});});
+var DEFAULTS={arv_adjust_pct:0,repair_adjust_pct:0,contingency_pct:0.10,loan_pct_rehab:1,min_profit_pct:0.10,mao_low_pct:0.70,mao_high_pct:0.75,loan_pct_purchase:0.90,max_ltv_arv:0.70,interest_rate:0.10,points_pct:0,hold_months:6,tax_pct:0.02,insurance_pct:0.01,utilities_month:250,buy_closing_pct:0.10,sell_cost_pct:0.06,refi_ltv:0.75,refi_rate:0.075,refi_term_years:30,refi_cost_pct:0.02,vacancy_pct:0.08,mgmt_pct:0.10,maint_pct:0.08,min_profit_usd:20000,min_dscr:1.1,rent_rule:0.01};
+var SAMPLES=[
+{address:'100 Sample Oak Ln',city:'Demoville',zip:'00001',county:'Sample County',beds:3,baths:2,sqft:1650,ask:185000,arv:290000,rent:2100,rep:[20000,40000,70000],lv:1},
+{address:'212 Placeholder Dr',city:'Demoville',zip:'00001',county:'Sample County',beds:3,baths:2,sqft:1400,ask:120000,arv:230000,rent:1750,rep:[15000,30000,55000],lv:1},
+{address:'35 Example Ct',city:'Testburg',zip:'00002',county:'Sample County',beds:2,baths:1,sqft:1050,ask:95000,arv:150000,rent:1500,rep:[10000,25000,45000],lv:1},
+{address:'8 Demo Ridge Rd',city:'Testburg',zip:'00002',county:'Example County',beds:4,baths:3,sqft:2400,ask:310000,arv:380000,rent:2600,rep:[25000,50000,90000],lv:1}
+];
+var S={},idx=0;
+function $(i){return document.getElementById(i);}
+function z(x){return Number(x)||0;}
+function nn(x){return (x===null||x===undefined||x==='')?null:Number(x);}
+function usd(x){if(x===null||x===undefined||isNaN(x))return '-';return (x<0?'-$':'$')+Math.abs(Math.round(x)).toLocaleString('en-US');}
+function pc(x,d){if(x===null||x===undefined||isNaN(x))return '-';return (x*100).toFixed(d==null?1:d)+'%';}
+function el(t,txt,c){var e=document.createElement(t);if(txt!=null)e.textContent=txt;if(c)e.className=c;return e;}
+function calc(s){
+var arv=z(s.arv_base)*(1+z(s.arv_adjust_pct));
+var rep=z(s.repair_budget)*(1+z(s.repair_adjust_pct))*(1+z(s.contingency_pct));
+var pr=[s.purchase_price,s.offer_price,s.ask_price].map(nn).filter(function(x){return x!==null;});
+var price=pr.length?pr[0]:0;
+var loan=Math.min(z(s.loan_pct_purchase)*price+z(s.loan_pct_rehab)*rep,z(s.max_ltv_arv)*arv);
+var so=nn(s.sale_price_override);var sale=so!==null?so:arv;var m=z(s.hold_months);
+var pts=loan*z(s.points_pct),intr=loan*z(s.interest_rate)/12*m,tax=price*z(s.tax_pct)/12*m,ins=price*z(s.insurance_pct)/12*m,util=z(s.utilities_month)*m,buy=price*z(s.buy_closing_pct);
+var hold=pts+intr+tax+ins+util,sell=sale*z(s.sell_cost_pct),allin=price+buy+rep+hold;
+var refi=arv*z(s.refi_ltv),profit=sale-sell-allin,cashIn=allin-loan,refiCost=refi*z(s.refi_cost_pct);
+var r=z(s.refi_rate)/12,n=z(s.refi_term_years)*12;
+var pmt=r>0?refi*r/(1-Math.pow(1+r,-n)):(n?refi/n:0);
+var noi=z(s.rent_monthly)*12*(1-z(s.vacancy_pct)-z(s.mgmt_pct)-z(s.maint_pct))-price*z(s.tax_pct)-price*z(s.insurance_pct);
+var ds=pmt*12,dscr=ds?noi/ds:null,pp=allin?profit/allin:null,cashOut=refi-loan-refiCost;
+var flip=profit>=z(s.min_profit_usd)&&(pp===null?-1:pp)>=z(s.min_profit_pct);
+var rentPass=z(s.rent_monthly)>=z(s.rent_rule)*(price+rep);
+var holdP=rentPass&&(dscr===null?0:dscr)>=z(s.min_dscr);
+var verdict=(arv<=0||price<=0)?'Need price and ARV':flip?'PASS: flip':holdP?'PASS: hold as rental':'FAIL';
+return {arv:arv,rep:rep,price:price,loan:loan,sale:sale,pts:pts,intr:intr,tax:tax,ins:ins,util:util,buy:buy,sell:sell,allin:allin,refi:refi,profit:profit,cashIn:cashIn,refiCost:refiCost,pmt:pmt,noi:noi,dscr:dscr,pp:pp,cashOut:cashOut,cashLeft:cashIn-cashOut,cf:(noi-ds)/12,maoLo:z(s.mao_low_pct)*arv-rep,maoHi:z(s.mao_high_pct)*arv-rep,flip:flip,rentPass:rentPass,holdP:holdP,verdict:verdict};
+}
+function maxPrice(s,which){
+var hi=Math.max(z(s.arv_base)*1.5,1000),lo=0,t;
+function ok(p){var c=Object.assign({},s,{purchase_price:p});var x=calc(c);return which==='flip'?x.flip:x.holdP;}
+if(!ok(1))return null;
+for(var i=0;i<45;i++){t=(lo+hi)/2;if(ok(t))lo=t;else hi=t;}
+return Math.floor(lo/100)*100;
+}
+function fmtIn(v,t){if(v===null||v===undefined||v==='')return '';if(t==='pct')return String(Math.round(Number(v)*10000)/100);if(t==='usd')return Math.round(Number(v)).toLocaleString('en-US');return String(v);}
+function parseIn(v,t){v=String(v).replace(/[$,%\s]/g,'');if(v==='')return null;var x=Number(v);if(isNaN(x))return null;return t==='pct'?x/100:x;}
+function buildFields(){
+var box=$('fieldGroups');box.textContent='';
+GROUPS.forEach(function(g){
+var d=el('div',null,'grp');d.appendChild(el('h3',g[0]));var f=el('div',null,'fields');
+g[1].forEach(function(x){
+var w=el('div');var l=el('label',x[1]);var i=document.createElement('input');i.type='text';i.setAttribute('data-k',x[0]);i.setAttribute('inputmode','decimal');i.setAttribute('aria-label',x[1]);
+i.addEventListener('input',function(){S[x[0]]=parseIn(i.value,x[2]);render();save();});
+i.addEventListener('blur',function(){i.value=fmtIn(S[x[0]],x[2]);});
+w.appendChild(l);w.appendChild(i);f.appendChild(w);
+});
+d.appendChild(f);box.appendChild(d);
+});
+}
+function syncInputs(){document.querySelectorAll('[data-k]').forEach(function(i){var k=i.getAttribute('data-k');i.value=fmtIn(S[k],TYPE[k]);});}
+function row(k,v,c){return '<div'+(c?' class="'+c+'"':'')+'>'+k+'</div><div'+(c?' class="'+c+'"':'')+'>'+v+'</div>';}
+function chk(ok,t){return '<li><span class="'+(ok?'ok':'no')+'">'+(ok?'&#10003;':'&#10007;')+'</span> '+t+'</li>';}
+function render(){
+var c=calc(S);
+var cls=c.verdict.indexOf('PASS')===0?'pass':c.verdict==='FAIL'?'fail':'need';
+var h='<div class="verdict '+cls+'">'+c.verdict+'</div>';
+if(c.verdict==='Need price and ARV'){$('results').innerHTML=h+'<div class="msg">Enter an asking price (or offer) and an ARV.</div>';return;}
+var mf=maxPrice(S,'flip'),mh=maxPrice(S,'hold');
+h+='<h2>Max price to pass</h2><div class="kv">'+row('Flip (profit rules)',mf==null?'none':usd(mf))+row('Rental (rent rule + DSCR)',mh==null?'none':usd(mh))+row('Max bid, '+pc(z(S.mao_low_pct),0)+' / '+pc(z(S.mao_high_pct),0)+' of ARV less repairs',usd(c.maoLo)+' / '+usd(c.maoHi))+'</div>';
+h+='<h2 class="r2">Flip</h2><div class="kv">'+row('ARV used',usd(c.arv))+row('Sale price',usd(c.sale))+row('Selling costs',usd(-c.sell))+row('Purchase price',usd(-c.price))+row('Buy-side closing',usd(-c.buy))+row('Repairs (with adjuster and contingency)',usd(-c.rep))+row('Interest',usd(-c.intr))+row('Points',usd(-c.pts))+row('Tax, insurance, utilities',usd(-(c.tax+c.ins+c.util)))+row('Net profit',usd(c.profit)+' ('+pc(c.pp)+')','tot')+row('Loan amount',usd(c.loan))+row('Cash you put in',usd(c.cashIn))+'</div>';
+h+='<h2 class="r2">Hold as rental (refinance)</h2><div class="kv">'+row('Refinance loan',usd(c.refi))+row('Refinance cost',usd(c.refiCost))+row('Cash back at refinance',usd(c.cashOut))+row('Cash left in the deal',usd(c.cashLeft))+row('Monthly payment',usd(c.pmt))+row('NOI / year',usd(c.noi))+row('DSCR',c.dscr==null?'-':c.dscr.toFixed(2))+row('Cash flow / month',usd(c.cf),'tot')+'</div>';
+h+='<ul class="chk">'+chk(c.profit>=z(S.min_profit_usd),'Flip profit '+usd(c.profit)+' vs minimum '+usd(z(S.min_profit_usd)))+chk((c.pp==null?-1:c.pp)>=z(S.min_profit_pct),'Flip profit '+pc(c.pp)+' vs minimum '+pc(z(S.min_profit_pct),0))+chk(c.rentPass,'Rent '+usd(z(S.rent_monthly))+' vs rule '+usd(z(S.rent_rule)*(c.price+c.rep)))+chk((c.dscr==null?0:c.dscr)>=z(S.min_dscr),'DSCR '+(c.dscr==null?'-':c.dscr.toFixed(2))+' vs minimum '+z(S.min_dscr))+chk(c.price<=c.maoHi,'Price '+usd(c.price)+' vs max bid '+usd(c.maoHi))+'</ul>';
+$('results').innerHTML=h;
+}
+function showStatic(p){
+var box=$('staticBox');box.textContent='';
+[['Address',p.address+', '+p.city],['County',p.county],['Beds / baths',p.beds+' / '+p.baths],['Sq ft',p.sqft.toLocaleString('en-US')],['Asking price',usd(p.ask)],['ARV estimate',usd(p.arv)],['Rent estimate',usd(p.rent)],['Repairs: light / med / high',p.rep.map(usd).join(' / ')]].forEach(function(x){var d=el('div');d.appendChild(el('b',x[0]));d.appendChild(el('span',x[1]));box.appendChild(d);});
+var pre=$('presets');pre.textContent='';pre.appendChild(el('span','Set repairs to:','msg'));
+[['Light',0],['Medium',1],['High',2]].forEach(function(x){var b=el('button',x[0]+' '+usd(p.rep[x[1]]),'pill');b.type='button';b.addEventListener('click',function(){S.repair_budget=p.rep[x[1]];syncInputs();render();save();});pre.appendChild(b);});
+}
+function load(i,keep){
+idx=i;var p=SAMPLES[i];
+if(!keep){S=Object.assign({},DEFAULTS,{ask_price:p.ask,arv_base:p.arv,rent_monthly:p.rent,repair_budget:p.rep[p.lv]});}
+showStatic(p);syncInputs();render();
+document.querySelectorAll('.sample').forEach(function(b,j){b.classList.toggle('on',j===i);});
+}
+function buildSamples(){
+var box=$('samples');
+SAMPLES.forEach(function(p,i){var b=el('button',null,'sample');b.type='button';b.appendChild(el('span',p.address));b.appendChild(el('small',p.city+' | ask '+usd(p.ask)+' | '+p.beds+'bd/'+p.baths+'ba'));b.addEventListener('click',function(){load(i,false);save();});box.appendChild(b);});
+}
+function save(){try{window.claude&&window.claude.hot&&window.claude.hot.snapshot(function(){return {S:S,idx:idx};});}catch(e){}}
+$('btnReset').addEventListener('click',function(){load(idx,false);save();});
+function start(d){
+buildFields();buildSamples();
+var i=(d&&typeof d.idx==='number'&&SAMPLES[d.idx])?d.idx:0;
+if(d&&d.S&&typeof d.S==='object'){S=d.S;load(i,true);}else{load(i,false);}
+save();
+}
+var hot=window.claude&&window.claude.hot;
+if(hot&&hot.ready){hot.ready(function(d){start(d||{});});}else{start({});}
+})();
+</script>
+</body>
+</html>
